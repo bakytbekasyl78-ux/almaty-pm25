@@ -45,6 +45,13 @@
   "hours": {
     "best_hour": 6,
     "best_hour_mean": 18.2,
+    "heating_lowest_hour": 6,
+    "heating_peak_hour": 15,
+    "peak_hour_by_provider_heating": {
+      "AirGradient": 20,
+      "AirNow": 15,
+      "Clarity": 21
+    },
     "weekday_max_mean": 30.0,
     "weekday_min_mean": 28.3,
     "worst_hour": 19,

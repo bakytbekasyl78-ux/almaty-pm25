@@ -90,3 +90,11 @@ def test_fit_gbm_is_deterministic_with_seed():
     p1 = fit_gbm(X, y).predict(X)
     p2 = fit_gbm(X, y).predict(X)
     assert np.array_equal(p1, p2)
+
+
+def test_latest_feature_row_has_no_target_requirement():
+    from pm25.model import latest_feature_row
+    df = daily_frame(n=20)
+    row = latest_feature_row(df, next_day_weather=False)
+    assert row.index[0] == pd.Timestamp("2025-01-20")  # the last day, although its target is unknown
+    assert row["pm25_lag0"].iloc[0] == 10 + 19

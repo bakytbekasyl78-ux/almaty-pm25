@@ -283,7 +283,7 @@ hour_season["non-heating"].plot(ax=axes[0], color="tab:blue", marker="o", ms=3, 
 axes[0].set_xticks(range(0, 24, 3))
 axes[0].set_xlabel("Hour of the day (Almaty local time)")
 axes[0].set_ylabel("Mean hourly PM2.5 (µg/m³)")
-axes[0].set_title("Daily rhythm: evening peak")
+axes[0].set_title("Daily rhythm at the reference station")
 axes[0].legend()
 axes[1].bar(dow["dow"], dow["mean"], color="tab:gray")
 axes[1].set_xticks(range(7))
@@ -299,10 +299,23 @@ worst = hour_all.loc[hour_all["mean"].idxmax()]
 best = hour_all.loc[hour_all["mean"].idxmin()]
 print(f"Worst hour: {int(worst['hour']):02d}:00 ({worst['mean']:.1f} µg/m³); best hour: {int(best['hour']):02d}:00 ({best['mean']:.1f} µg/m³)")
 print(f"Weekday means range from {dow['mean'].min():.1f} to {dow['mean'].max():.1f} µg/m³")
+heat_peak = int(hour_season["heating"].idxmax())
+heat_low = int(hour_season["heating"].idxmin())
+print(f"Heating season: highest at {heat_peak:02d}:00 ({hour_season['heating'].max():.1f}), lowest at {heat_low:02d}:00 ({hour_season['heating'].min():.1f})")
+
+# Do the other networks show the same daily rhythm? (heating season, each network's own stations)
+heating_hourly = clean[clean["ts"].dt.month.isin(HEATING_MONTHS)]
+peak_by_provider = heating_hourly.groupby(["provider", heating_hourly["ts"].dt.hour])["pm25"].mean().groupby(level=0).agg(
+    peak_hour=lambda s: s.idxmax()[1], lowest_hour=lambda s: s.idxmin()[1])
+peak_by_provider
 
 # %% [markdown]
-# **Reading.** Pollution is a *winter* problem: it follows the heating season, and the evening hours are the worst.
-# The day of the week hardly matters, which points to home heating rather than weekday traffic or industry.
+# **Reading.** Pollution is a *winter* problem: it follows the heating season. Over the whole year the worst hour at the
+# reference monitor is in the evening; in the heating season it stays high from about midday into the evening and is
+# lowest in the early morning (around 06:00) everywhere. The networks disagree on the exact peak hour (Clarity peaks
+# later, around 21:00). Possible reasons are different locations and different conventions for labelling an hour
+# (start or end of the hour, a 1-2 hour shift); so we trust the *shape* (morning low, afternoon-evening high) more than
+# the exact hour. The day of the week hardly matters, which points to heating rather than weekday traffic or industry.
 
 # %% [markdown]
 # ### Calendar of smog (day x year)
@@ -366,6 +379,8 @@ update_results(RESULTS_PATH, "hours", {
     "worst_hour": int(worst["hour"]), "worst_hour_mean": round(float(worst["mean"]), 1),
     "best_hour": int(best["hour"]), "best_hour_mean": round(float(best["mean"]), 1),
     "weekday_min_mean": round(float(dow["mean"].min()), 1), "weekday_max_mean": round(float(dow["mean"].max()), 1),
+    "heating_peak_hour": heat_peak, "heating_lowest_hour": heat_low,
+    "peak_hour_by_provider_heating": {p: int(v) for p, v in peak_by_provider["peak_hour"].items()},
 })
 
 # %% [markdown]
@@ -710,8 +725,10 @@ display(Markdown(f"""
 **Q1 - When?** PM2.5 is a *winter* problem. At the reference station the heating-season average is
 **{E['heating_mean']} µg/m³** against **{E['nonheating_mean']} µg/m³** in the warm months, and
 **{E['share_days_above_who_daily_heating']:.0%}** of heating-season days exceed the WHO 24-hour guideline
-({E['who_daily']:g} µg/m³) versus {E['share_days_above_who_daily_nonheating']:.0%} of warm-season days. The evening is the worst
-time of day (**{H['worst_hour']:02d}:00**, {H['worst_hour_mean']} µg/m³; best **{H['best_hour']:02d}:00**, {H['best_hour_mean']} µg/m³).
+({E['who_daily']:g} µg/m³) versus {E['share_days_above_who_daily_nonheating']:.0%} of warm-season days. Over the year the worst
+hour is **{H['worst_hour']:02d}:00** ({H['worst_hour_mean']} µg/m³) and the cleanest **{H['best_hour']:02d}:00** ({H['best_hour_mean']} µg/m³);
+in the heating season the reference monitor peaks at {H['heating_peak_hour']:02d}:00. Early morning is the cleanest time in every
+network, while the exact peak hour differs between networks.
 The day of the week barely matters ({H['weekday_min_mean']}-{H['weekday_max_mean']} µg/m³). Even the best-covered years
 (2023-2025) average {E['annual_mean_by_year']['2023']}-{E['annual_mean_by_year']['2025']} µg/m³, about five times the WHO annual
 guideline of {E['who_annual']:g} µg/m³.
@@ -735,6 +752,7 @@ precipitation also goes with cleaner air in winter. This is association, not cau
 * The forecast is evaluated on one test year; model B uses archived weather for tomorrow, so real-life accuracy with a weather
   forecast will be a little lower. The test set ends in November 2025, before the December smog.
 * Heating-season months (October-March) are our simplification of the real heating period.
+* The sensor networks disagree on the exact hour of the daily peak (possibly different hour-labelling conventions).
 """))
 
 # %% [markdown]

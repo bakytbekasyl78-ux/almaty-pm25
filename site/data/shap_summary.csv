@@ -1,0 +1,22 @@
+feature,mean_abs_shap,label
+pm25_lag0,4.827007984232572,PM2.5 today
+pm25_roll7,4.119312014716027,PM2.5 average of last 7 days
+w_temp_c,3.8171899271495633,Temperature today
+w_pressure_hpa,1.7393171690738558,Air pressure today
+next_w_precip_mm,1.709766680035862,Precipitation tomorrow
+pm25_lag1,1.182960346835568,PM2.5 yesterday
+next_w_temp_c,1.140929328593059,Temperature tomorrow
+is_heating,1.0697721902921842,Heating season
+next_w_wind_cos,0.8639651588869234,Wind from north/south tomorrow
+month_cos,0.8479581818576416,Time of year (cos)
+w_wind_cos,0.5763566841940776,Wind from north/south today
+next_w_pressure_hpa,0.5014621127556782,Air pressure tomorrow
+next_w_wind_ms,0.4487411533968459,Wind speed tomorrow
+pm25_lag2,0.3653400384012388,PM2.5 two days ago
+w_rh,0.3644075203374636,Humidity today
+w_precip_mm,0.3365272712507991,Precipitation today
+w_wind_sin,0.29370493692273064,Wind from east/west today
+next_w_wind_sin,0.1479285086175463,Wind from east/west tomorrow
+next_w_rh,0.13662438896387358,Humidity tomorrow
+w_wind_ms,0.12231992076689295,Wind speed today
+month_sin,0.03973418630134673,Time of year (sin)

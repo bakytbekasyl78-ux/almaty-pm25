@@ -51,6 +51,22 @@ def make_features(daily: pd.DataFrame, next_day_weather: bool, value_col: str = 
     return X[keep], y[keep]
 
 
+def latest_feature_row(daily: pd.DataFrame, next_day_weather: bool, value_col: str = "pm25") -> pd.DataFrame:
+    """Features of the LAST day in `daily` (its target, tomorrow, is unknown): used for live forecasts.
+
+    For next_day_weather=True, `daily` must contain one extra row for tomorrow with the weather
+    forecast and an empty `value_col`.
+    """
+    d = daily.copy()
+    d["date"] = pd.to_datetime(d["date"])
+    last_day = d.loc[d[value_col].notna(), "date"].max()
+    # a dummy target for the day after makes make_features keep the last day; it is never used
+    d = d[d["date"] <= last_day + pd.Timedelta(days=1)].set_index("date")
+    d.loc[last_day + pd.Timedelta(days=1), value_col] = 0.0
+    X, _ = make_features(d.reset_index(), next_day_weather, value_col)
+    return X.loc[[last_day]] if last_day in X.index else X.iloc[0:0]
+
+
 def temporal_split(X, y, train_end: str = TRAIN_END, val_end: str = VAL_END) -> dict:
     """Chronological split: train <= train_end < val <= val_end < test. Never shuffled."""
     t_end, v_end = pd.Timestamp(train_end), pd.Timestamp(val_end)
