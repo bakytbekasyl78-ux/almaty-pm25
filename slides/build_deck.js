@@ -24,6 +24,7 @@ const W = 13.333, H = 7.5, M = 0.6;
 
 const fmt = (n, d = 0) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
+const sg = (x, d = 2) => x.toFixed(d).replace("-", "−");   // a real minus sign, not a hyphen
 const jan = MONTHS.find((m) => m.month === 1).mean, jul = MONTHS.find((m) => m.month === 7).mean;
 const JAN_JUL = (jan / jul).toFixed(1);
 const C = R.cleaning, D = R.data, E = R.exceedance, S = R.stations, Wt = R.weather, Mo = R.model, Hz = R.horizons, Cm = R.cams, Hr = R.hours;
@@ -357,14 +358,14 @@ pres.addSection({ title: "Findings" });
   head(s, "Q3 · Why", "Cold, dry days are the dirtiest", 3);
   const st = stamp(s, "H3", "PARTLY", AMBER);
   const t = Wt.spearman_all_days["Temperature (°C)"], th = Wt.spearman_heating["Temperature (°C)"], pr = Wt.spearman_heating["Precipitation (mm/day)"], ws = Wt.spearman_heating["Wind speed (m/s)"];
-  const a = tagline(s, M, 1.95, 4.2, `Temperature: ${t.toFixed(2)} (${th.toFixed(2)} in winter)`, BLUE, "t", 16);
-  const b = tagline(s, M + 4.3, 1.95, 4.1, `Snow and rain in winter: ${pr.toFixed(2)}`, BLUE, "p", 16);
-  const c = tagline(s, M + 8.5, 1.95, 3.6, `Wind speed in winter: ${ws.toFixed(2)}`, MUTED, "wd", 16);
+  const a = tagline(s, M, 1.95, 4.2, `Temperature: ${sg(t)} (${sg(th)} in winter)`, BLUE, "t", 16);
+  const b = tagline(s, M + 4.3, 1.95, 4.1, `Snow and rain in winter: ${sg(pr)}`, BLUE, "p", 16);
+  const c = tagline(s, M + 8.5, 1.95, 3.6, `Wind speed in winter: ${sg(ws)}`, MUTED, "wd", 16);
   pic(s, fig("weather"), M, 2.5, 10.0, 3.5, "chart", { align: "left", valign: "top" });
   text(s, "Spearman rank correlation with daily PM2.5 at the reference monitor", { x: 10.75, y: 2.65, w: 2.0, h: 1.6, fontSize: 13, color: MUTED, objectName: "lg" });
   const cc = code(s, M, 6.1, W - 2 * M, [`daily = daily.merge(weather_daily, on="date", how="left", validate="many_to_one")`, `rho, p = spearmanr(daily.pm25, daily.w_temp_c)`], "cc", "pandas + scipy", 11);
   anim(s, [a, b, c, cc, st]);
-  notes(s, `Q3: why. [click] Temperature has the strongest link: ${t.toFixed(2)} over the year, ${th.toFixed(2)} inside winter. [click] In winter, snow and rain clean the air: ${pr.toFixed(2)}. [click] But wind speed barely matters — ${ws.toFixed(2)}. [click] We merged weather by date and used Spearman correlation. [click] So hypothesis 3 is only partly confirmed: cold and dry, yes; still air, not in our data.`);
+  notes(s, `Q3: why. [click] Temperature has the strongest link: ${sg(t)} over the year, ${sg(th)} inside winter. [click] In winter, snow and rain clean the air: ${sg(pr)}. [click] But wind speed barely matters — ${sg(ws)}. [click] We merged weather by date and used Spearman correlation. [click] So hypothesis 3 is only partly confirmed: cold and dry, yes; still air, not in our data.`);
 }
 
 /* =================== ACT 4 — FORECAST =================== */
@@ -472,7 +473,7 @@ pres.addSection({ title: "Close" });
   head(s, "Answers", "Our hypotheses, tested");
   const rows = [["H1", "PM2.5 is much higher in the heating season", "CONFIRMED", GREEN, `${fmt(E.heating_mean, 1)} vs ${fmt(E.nonheating_mean, 1)} µg/m³; ${pct(E.share_days_above_who_daily_heating)} of winter days over the limit`],
     ["H2", "Some areas are consistently dirtier", "CONFIRMED", GREEN, `up to ${S.spread_ratio}× between stations; the north is dirtier than the south (ρ ≈ ${NS.dec_jan_2026.spearman_lat}–${NS.winter_2025.spearman_lat})`],
-    ["H3", "Cold, still and dry days are the dirtiest", "PARTLY", AMBER, `cold (${Wt.spearman_all_days["Temperature (°C)"].toFixed(2)}) and dry (${Wt.spearman_heating["Precipitation (mm/day)"].toFixed(2)} in winter) yes; wind speed barely matters`],
+    ["H3", "Cold, still and dry days are the dirtiest", "PARTLY", AMBER, `cold (${sg(Wt.spearman_all_days["Temperature (°C)"])}) and dry (${sg(Wt.spearman_heating["Precipitation (mm/day)"])} in winter) yes; wind speed barely matters`],
     ["H4", "Today + weather forecast beats “tomorrow = today”", "CONFIRMED", GREEN, `${(Mo.skill * 100).toFixed(1)}% smaller error; works 1–7 days ahead`]];
   const steps = [];
   rows.forEach(([h, hyp, v, col, ev], i) => {

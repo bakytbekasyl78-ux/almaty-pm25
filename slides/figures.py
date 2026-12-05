@@ -197,15 +197,20 @@ def weather():
     labels = ["Temperature", "Precipitation", "Pressure", "Humidity", "Wind speed"]
     y = np.arange(len(order))
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw={"width_ratios": [1.1, 1]})
-    axes[0].barh(y + .19, [sp_all[k] for k in order], height=.36, color=MUTED, label="all days")
-    axes[0].barh(y - .19, [sp_heat[k] for k in order], height=.36, color=AMBER, label="heating season")
+    ba = axes[0].barh(y + .19, [sp_all[k] for k in order], height=.36, color=MUTED, label="all days")
+    bh = axes[0].barh(y - .19, [sp_heat[k] for k in order], height=.36, color=AMBER, label="heating season")
+    for bars, vals in [(ba, [sp_all[k] for k in order]), (bh, [sp_heat[k] for k in order])]:   # value at the end of each bar
+        for bar, v in zip(bars, vals):
+            x = bar.get_width()
+            axes[0].text(x + (0.02 if x >= 0 else -0.02), bar.get_y() + bar.get_height() / 2, f"{v:+.2f}".replace("-", "−"),
+                         va="center", ha="left" if x >= 0 else "right", fontsize=10.5, color=INK)
     axes[0].set_yticks(y, labels)
     axes[0].invert_yaxis()
     axes[0].axvline(0, color=INK, lw=1)
-    axes[0].set_xlim(-.85, .6)
+    axes[0].set_xlim(-1.0, 1.0)
     axes[0].set_xlabel("Spearman correlation with daily PM2.5")
     axes[0].set_title("Weather vs PM2.5 (reference station)")
-    axes[0].legend(loc="lower right")
+    axes[0].legend(loc="upper right", frameon=True, facecolor="#0B1020", edgecolor=GRID, framealpha=1)
     axes[0].grid(axis="y", visible=False)
     d = ref().dropna(subset=["w_temp_c"])
     axes[1].scatter(d["w_temp_c"], d["pm25"], s=9, alpha=.45, c=[aqi(v) for v in d["pm25"]], lw=0)

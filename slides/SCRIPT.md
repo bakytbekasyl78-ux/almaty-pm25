@@ -27,8 +27,9 @@ This line is the daily pollution: every winter it explodes. On the worst day, in
 fifteen times above the safe limit.
 
 **3 · PM2.5** — *tiny, harmful, with a clear safe limit.*
-We measure PM2.5 — particles **[click]** this small next to a human hair. They go straight into the lungs. The World
-Health Organization's safe limit for a day is **[click]** 15, for a year **[click]** just 5. Remember the 15.
+So what is PM2.5? It is particles smaller than 2.5 micrometres — **[click]** this small next to a human hair. They go
+straight into the lungs. The World Health Organization's safe limit for a day is **[click]** 15, for a year
+**[click]** just 5. Remember the 15.
 
 **4 · Questions** — *four questions, four guesses.*
 We asked four questions, each with a guess: **[click]** when — we guessed winter; **[click]** where — some districts
@@ -78,8 +79,9 @@ cleanest 24.5 — nearly four times more pollution in the same city.
 **[click]** **[click]** Guess two: confirmed.
 
 **14 · North and south** — *our own discovery.*
-And something we found ourselves: the south, near the mountains, is clean; the north is red. **[click]** **[click]**
-It holds in both winters, **[click]** with the north almost twice as polluted. We compared sensors of the same
+And something we found ourselves: the south, near the mountains, is clean; the north is red. The correlation with
+latitude is **[click]** 0.70 in one winter **[click]** and 0.65 in the next — **[click]** the north is almost twice as
+polluted. We compared sensors of the same
 brand, so it is not a measurement trick. **[click]** Why it happens is a question for future work.
 
 **15 · Like with like** — *we compared fairly.*
@@ -87,9 +89,9 @@ brand, so it is not a measurement trick. **[click]** Why it happens is a questio
 **[click]** Happy to explain in the Q&A.
 
 **16 · Why** — *cold and dry air traps the smoke.*
-This chart shows how each kind of weather goes with pollution. **[click]** The colder the day, the dirtier the air —
-you can see it in the cloud of points on the right. **[click]** Snow and rain clean it. **[click]** Wind, surprisingly,
-barely matters. **[click]** **[click]** So guess three is only partly right. [Speaker 3] will show the forecast.
+This chart shows how each kind of weather goes with pollution. **[click]** Temperature has the strongest link, minus
+0.73: the colder the day, the dirtier the air — see the cloud of points on the right. **[click]** Snow and rain clean
+it, minus 0.45 in winter. **[click]** Wind, surprisingly, is almost zero. **[click]** **[click]** So guess three is only partly right. [Speaker 3] will show the forecast.
 
 ---
 
