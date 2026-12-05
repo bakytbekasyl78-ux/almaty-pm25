@@ -23,4 +23,5 @@ def test_parse_open_meteo_columns_and_tz():
     assert len(df) == 3
     assert str(df["ts"].dt.tz) == "Asia/Almaty"
     assert df["w_temp_c"].iloc[0] == -5.0
-    assert df["ts"].iloc[0] == pd.Timestamp("2024-01-01 00:00", tz="Asia/Almaty")
+    # 00:00 UTC is 06:00 in Almaty before the 2024-03-01 switch to UTC+5
+    assert df["ts"].iloc[0] == pd.Timestamp("2024-01-01 06:00", tz="Asia/Almaty")

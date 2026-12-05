@@ -18,8 +18,9 @@ def parse_open_meteo(payload: dict) -> pd.DataFrame:
     """Turn an Open-Meteo JSON response into an hourly table with local (Asia/Almaty) time."""
     hourly = payload["hourly"]
     df = pd.DataFrame({"ts": pd.to_datetime(hourly["time"])})
-    # The API was asked for timezone=Asia/Almaty, so these times are already local wall-clock times.
-    df["ts"] = df["ts"].dt.tz_localize(TZ, ambiguous="NaT", nonexistent="NaT")
+    # The API is asked for UTC (default). Converting UTC -> Asia/Almaty ourselves avoids the
+    # ambiguous repeated hour that local wall-clock labels have when the UTC offset changes.
+    df["ts"] = df["ts"].dt.tz_localize("UTC").dt.tz_convert(TZ)
     for api_name, our_name in HOURLY_VARS.items():
         df[our_name] = hourly[api_name]
     return df

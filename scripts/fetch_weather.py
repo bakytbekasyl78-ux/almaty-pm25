@@ -12,7 +12,7 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from pm25.constants import LAT, LON, TZ  # noqa: E402
+from pm25.constants import LAT, LON  # noqa: E402
 from pm25.weather import HOURLY_VARS, parse_open_meteo  # noqa: E402
 
 URL = "https://archive-api.open-meteo.com/v1/archive"
@@ -27,7 +27,7 @@ def fetch_year(start: str, end: str) -> pd.DataFrame:
         "start_date": start,
         "end_date": end,
         "hourly": ",".join(HOURLY_VARS),
-        "timezone": TZ,
+        "timezone": "GMT",  # UTC; converted to Asia/Almaty in parse_open_meteo
         "wind_speed_unit": "ms",
     }
     resp = requests.get(URL, params=params, timeout=60)

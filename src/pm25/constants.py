@@ -18,8 +18,13 @@ MIN_HOURS_PER_DAY = 18
 # A city-day needs at least this many stations
 MIN_STATIONS_PER_DAY = 3
 
-# Physical upper limit for PM2.5 (refined in Task 2 from the data distribution)
-PM25_MAX = 1000.0
+# Readings above this are removed. 500 ug/m3 is the top of the US AQI scale; in our data
+# almost all values above 500 come from 8 Clarity sensors in summer-autumn 2025 (saturation).
+PM25_MAX = 500.0
+
+# A run of this many identical consecutive hourly values is a stuck sensor / filled gap
+# (6-decimal values repeated for hundreds of hours in the raw file).
+FLATLINE_HOURS = 12
 
 # Centre of Almaty (for weather)
 LAT = 43.238
