@@ -76,8 +76,8 @@ p { margin: 0.6rem 0; }
 .sim .value small { font-size: 0.9rem; color: var(--muted); font-weight: 500; margin-left: 6px; }
 .sim .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* fixed layout: the card keeps one size whatever value, label or preset is shown */
-@media (min-width: 761px) {
-  .sim { grid-template-columns: 300px 1fr; }
+@media (min-width: 900px) {
+  .sim { grid-template-columns: 360px 1fr; max-width: 840px; }
   .sim .meta, .sim .presets { flex-wrap: nowrap; }
   .sim .chip { white-space: nowrap; }
 }
