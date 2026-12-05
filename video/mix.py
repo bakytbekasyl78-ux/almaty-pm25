@@ -56,7 +56,7 @@ def main():
         chains.append(f"[{i}:a]{tr}aresample=48000,volume={gain},adelay={int(start * 1000)}|{int(start * 1000)}[s{i}]")
         labels.append(f"[s{i}]")
     chains.append(f"[m]aresample=48000[mm];[mm]{''.join(labels)}amix=inputs={len(labels) + 1}:normalize=0:duration=first,"
-                  f"loudnorm=I=-14:TP=-1.5:LRA=11[out]")
+                  f"loudnorm=I=-14:TP=-1.5:LRA=11,volume=-1dB,alimiter=limit=0.72:level=false:attack=1:release=60[out]")
     wav = Path(a.out).with_suffix(".mix.wav")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(chains), "-map", "[out]",
                     "-ar", "48000", "-t", str(DUR), str(wav)], check=True)
