@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205d";
+import { predict } from "./model.js?v=20261205e";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
