@@ -23,6 +23,8 @@
 
 - **Итог Phase A (2026-12-05):** ноутбук собран и выполняется целиком (≈ 10 с) через `scripts/build_notebook.py --execute`; 46 тестов проходят. Модель (Task 8): тест 2025-01-01 … 2025-11-12 (311 дней); MAE 8.76 у persistence, 7.23 у модели A (−17.5%), 6.53 у модели B (−25.5%). Реализация отличается от плана: вход `make_features` — `ref_daily` со столбцом `pm25`; дополнительно `tune_gbm`, `exceedance_scores`; `FEATURE_LABELS` лежат в `constants.py`; SHAP-таблица и прогнозы теста сохраняются в `data/processed/` самим ноутбуком.
 
+- **Phase B пересобрана (2026-12-05, по просьбе команды «сделать намного красивее»):** Streamlit заменён статическим сайтом `web/` (HTML/CSS/JS, ECharts, MapLibre), тёмная тема «ночной смог»: canvas-hero с симулятором дымки над горами, счётчики, полярная диаграмма года, календарь, 3D-карта станций с проигрыванием по месяцам, лучшие часы, SHAP, сигареты, прогноз в браузере (экспорт деревьев GBM в JSON; тест сверяет с sklearn) с живой погодой Open-Meteo. Данные: `scripts/build_web_data.py`. Деплой: GitHub Pages, ветка `gh-pages` (`scripts/deploy_site.sh`), так как у токена gh нет права `workflow`. Живой адрес: https://bakytbekasyl78-ux.github.io/almaty-pm25/ (записан в `results.json` → `site.url`). Tasks 10–18 в прежнем виде (Streamlit, AppTest, Streamlit secrets) больше не актуальны; ключ OpenAQ не используется (ключ в браузере был бы публичным), сегодняшний PM2.5 задаётся ползунком — честно подписано на странице.
+
 ## Global Constraints
 
 - Ноутбук называется ровно `SDS311_Project_GroupName.ipynb` (`GroupName` заменить на реальное имя группы, см. «Открытые вопросы»); проходит Restart & Run All без ошибок; сдаётся одним zip вместе с данными.
