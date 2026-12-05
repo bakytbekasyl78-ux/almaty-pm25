@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205e";
+import { predict } from "./model.js?v=20261205f";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
@@ -18,9 +18,10 @@ const FONT = "Inter, system-ui, sans-serif";
 const $ = (s) => document.querySelector(s);
 
 async function loadAll() {
+  // cache "no-cache": always revalidate, so new code is never mixed with stale data
   const names = ["results", "stations", "monthly", "calendar", "profiles", "shap", "predictions", "model", "months_ref", "weather_typical"];
   const out = {};
-  await Promise.all(names.map(async (n) => { out[n] = await (await fetch(`data/${n}.json`)).json(); }));
+  await Promise.all(names.map(async (n) => { out[n] = await (await fetch(`data/${n}.json`, { cache: "no-cache" })).json(); }));
   return out;
 }
 
@@ -554,7 +555,7 @@ function forecastSection(data) {
     update();
   }
   camsBtn.addEventListener("click", () => setCams(true));
-  liveCams(C.scale).then((v) => { cams = v; camsBtn.hidden = false; setCams(true); }).catch(() => { camsBtn.hidden = true; setCams(false); });
+  (C ? liveCams(C.scale) : Promise.reject(new Error("no cams"))).then((v) => { cams = v; camsBtn.hidden = false; setCams(true); }).catch(() => { camsBtn.hidden = true; setCams(false); });
   liveWeather().then((w) => {
     weather = w;
     $("#fc-banner").textContent = `Live weather forecast loaded (Open-Meteo) for ${w.tomorrow}. Today's PM2.5 is a CAMS model estimate (no live sensor data on a static site); move the slider to try your own value.`;
@@ -603,6 +604,14 @@ function method(R) {
 function chrome() {
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  // fallback: whatever has scrolled into view is shown, even if the observer did not fire
+  let queued = false;
+  const sweep = () => {
+    queued = false;
+    document.querySelectorAll(".reveal:not(.in)").forEach((el) => { if (el.getBoundingClientRect().top < innerHeight) el.classList.add("in"); });
+  };
+  addEventListener("scroll", () => { if (!queued) { queued = true; setTimeout(sweep, 120); } }, { passive: true });
+  setTimeout(sweep, 1200);
   const links = [...document.querySelectorAll(".nav a.l")];
   const sec = new IntersectionObserver((es) => es.forEach((e) => {
     if (e.isIntersecting) links.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${e.target.id}`));
@@ -611,7 +620,8 @@ function chrome() {
 }
 
 loadAll().then((data) => {
-  hero(data); kpis(data.results); yearChart(data); calendarChart(data); mapSection(data);
-  hoursSection(data); whySection(data); feelSection(data); forecastSection(data); method(data.results);
-  chrome();
+  // each section on its own: an error in one must not blank the rest of the page
+  const parts = [hero, (d) => kpis(d.results), yearChart, calendarChart, mapSection, hoursSection, whySection, feelSection, forecastSection, (d) => method(d.results)];
+  for (const f of parts) { try { f(data); } catch (e) { console.error(e); } }
+  chrome(); // after the sections (they create .reveal cards), and always reached
 }).catch((err) => { console.error(err); document.body.insertAdjacentHTML("afterbegin", `<p style="padding:20px;color:#fca5a5">Could not load the data (${err}).</p>`); });
