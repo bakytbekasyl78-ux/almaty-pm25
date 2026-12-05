@@ -62,3 +62,10 @@ def test_calendar_has_no_fake_zeros():
     cal = json.loads((DATA / "calendar.json").read_text())
     for series in cal.values():
         assert all(v is None or v > 0 for _, v in series)
+
+
+def test_cams_scaling_is_exported():
+    """The site scales the CAMS estimate with factors from scripts/compare_cams.py."""
+    cams = json.loads((DATA / "results.json").read_text())["cams"]
+    assert cams["scale"]["heating"] > 1 > cams["scale"]["non-heating"] > 0   # CAMS too low in winter, too high in summer
+    assert cams["forecast_mae_real_inputs"] < cams["forecast_mae_cams_inputs"]

@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205c";
+import { predict } from "./model.js?v=20261205d";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
@@ -491,14 +491,36 @@ async function liveWeather() {
   if (!wt || !wn) throw new Error("incomplete");
   return { today, tomorrow, wt, wn };
 }
+// Almaty date (UTC+5) of a UTC timestamp string from Open-Meteo
+const almatyDate = (t) => new Date(new Date(t + "Z").getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+const shiftDate = (d, k) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10);
+async function liveCams(scale) {
+  // CAMS model estimate of PM2.5 (Open-Meteo air-quality API, free, no key), scaled per season to the
+  // AirNow monitor with factors fitted on 2022-2024 (scripts/compare_cams.py)
+  const url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=43.238&longitude=76.945&hourly=pm2_5&timezone=GMT&past_days=8&forecast_days=2";
+  const r = await fetch(url); if (!r.ok) throw new Error("cams");
+  const h = (await r.json()).hourly, days = {};
+  h.time.forEach((t, i) => { if (h.pm2_5[i] == null) return; const d = almatyDate(t); (days[d] ||= []).push(h.pm2_5[i]); });
+  const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+  const val = (d) => {
+    const a = days[d]; if (!a || a.length < 20) return null;
+    const m = +d.slice(5, 7), k = [10, 11, 12, 1, 2, 3].includes(m) ? scale.heating : scale["non-heating"];
+    return k * a.reduce((x, y) => x + y, 0) / a.length;
+  };
+  const lag0 = val(today), lag1 = val(shiftDate(today, -1)), lag2 = val(shiftDate(today, -2));
+  const week = [0, 1, 2, 3, 4, 5, 6].map((k) => val(shiftDate(today, -k))).filter((v) => v != null);
+  if (lag0 == null || lag1 == null || lag2 == null || week.length < 3) throw new Error("cams incomplete");
+  return { pm25_lag0: lag0, pm25_lag1: lag1, pm25_lag2: lag2, pm25_roll7: week.reduce((x, y) => x + y, 0) / week.length };
+}
 function forecastSection(data) {
   const M = data.results.model, model = data.model, range = $("#fc-range");
   const month = new Date().getMonth() + 1, heating = [10, 11, 12, 1, 2, 3].includes(month);
-  let weather = null, gauge;
+  let weather = null, gauge, cams = null, useCams = false;
   const typical = data.weather_typical[heating ? "heating" : "non-heating"];
   function row(p) {
     const wt = weather ? weather.wt : typical, wn = weather ? weather.wn : typical, r = {};
-    Object.assign(r, { pm25_lag0: p, pm25_lag1: p, pm25_lag2: p, pm25_roll7: p, month_sin: Math.sin((2 * Math.PI * month) / 12), month_cos: Math.cos((2 * Math.PI * month) / 12), is_heating: heating ? 1 : 0 });
+    const lags = useCams ? cams : { pm25_lag0: p, pm25_lag1: p, pm25_lag2: p, pm25_roll7: p };
+    Object.assign(r, { ...lags, month_sin: Math.sin((2 * Math.PI * month) / 12), month_cos: Math.cos((2 * Math.PI * month) / 12), is_heating: heating ? 1 : 0 });
     for (const [k, v] of Object.entries(wt)) r[k] = v;
     for (const [k, v] of Object.entries(wn)) r["next_" + k] = v;
     return r;
@@ -519,10 +541,23 @@ function forecastSection(data) {
       data: [{ value: 0, name: "µg/m³ tomorrow" }] }] });
     update();
   });
-  range.addEventListener("input", update);
+  range.addEventListener("input", () => { if (useCams) setCams(false); update(); });
+  const camsBtn = $("#fc-auto"), C = data.results.cams;
+  function setCams(on) {
+    useCams = on && !!cams; camsBtn.classList.toggle("on", useCams);
+    camsBtn.textContent = useCams ? "✓ Using today's CAMS estimate" : "Use today's CAMS estimate";
+    if (useCams) range.value = Math.round(cams.pm25_lag0);
+    $("#fc-src").textContent = useCams ? "Today's PM2.5, CAMS estimate (scaled to the reference monitor)" : "Today's PM2.5, your choice (assumed similar over the past week)";
+    $("#fc-cams").innerHTML = useCams
+      ? `Past days from CAMS: yesterday ${cams.pm25_lag1.toFixed(0)}, the day before ${cams.pm25_lag2.toFixed(0)}, 7-day mean ${cams.pm25_roll7.toFixed(0)} µg/m³. CAMS is a model, not a sensor: it misses about a third of the winter smog (${C.by_season.heating.cams_mean} vs ${C.by_season.heating.airnow_mean} µg/m³ on average), so it is scaled ×${C.scale.heating} in winter and ×${C.scale["non-heating"]} in summer. With these inputs the forecast error on 2025 grows from ${C.forecast_mae_real_inputs} to ${C.forecast_mae_cams_inputs} µg/m³.`
+      : "";
+    update();
+  }
+  camsBtn.addEventListener("click", () => setCams(true));
+  liveCams(C.scale).then((v) => { cams = v; camsBtn.hidden = false; setCams(true); }).catch(() => { camsBtn.hidden = true; setCams(false); });
   liveWeather().then((w) => {
     weather = w;
-    $("#fc-banner").textContent = `Live weather forecast loaded (Open-Meteo) for ${w.tomorrow}. Live PM2.5 needs an OpenAQ key, so choose today's level with the slider.`;
+    $("#fc-banner").textContent = `Live weather forecast loaded (Open-Meteo) for ${w.tomorrow}. Today's PM2.5 is a CAMS model estimate (no live sensor data on a static site); move the slider to try your own value.`;
     $("#fc-weather").textContent = `Tomorrow in Almaty: ${w.wn.w_temp_c.toFixed(1)} °C, wind ${w.wn.w_wind_ms.toFixed(1)} m/s, precipitation ${w.wn.w_precip_mm.toFixed(1)} mm.`;
     update();
   }).catch(() => {
@@ -559,7 +594,7 @@ function method(R) {
     <h3>Data</h3><p>${D.n_rows_raw.toLocaleString("en")} hourly PM2.5 readings from ${D.n_stations_raw} stations (OpenAQ, via the Kaggle dataset <i>fichka/almaty-air-quality-history</i>, MIT licence), ${D.period_start} to ${D.period_end}, converted from UTC to Almaty time. Weather: Open-Meteo.</p>
     <h3>Cleaning</h3><p>Removed: empty values (${C["1. missing"].toLocaleString("en")}), stuck sensors repeating one value for 12+ hours (${C["3. flatline"].toLocaleString("en")}), zero readings (${C["4. zero/negative"].toLocaleString("en")}) and values above 500 µg/m³ (${C["5. too high"].toLocaleString("en")}). ${D.n_rows_clean.toLocaleString("en")} readings remain. A station-day needs 18+ hours; the city average needs 3+ stations.</p>
     <h3>Forecast model</h3><p>Gradient boosting (scikit-learn) for the AirNow reference monitor: trained on 2020-2024, tested once on ${M.n_test_days} days of 2025 (average error ${M.model_mae} µg/m³ vs ${M.baseline_mae} for "tomorrow = today"). The browser runs the exported trees; a test checks they predict exactly like scikit-learn.</p>
-    <h3>Limitations</h3><ul><li>Before April 2024 there is only one station; 2021-2022 have large gaps.</li><li>The sensor networks are not calibrated against each other and disagree on the exact hour of the daily peak.</li><li>The model was trained with archived weather; with a real forecast it is a little less accurate.</li><li>Historical data only; not medical advice.</li></ul>
+    <h3>Limitations</h3><ul><li>Before April 2024 there is only one station; 2021-2022 have large gaps.</li><li>The sensor networks are not calibrated against each other and disagree on the exact hour of the daily peak.</li><li>The model was trained with archived weather; with a real forecast it is a little less accurate.</li><li>The site has no live sensor data: today's PM2.5 comes from the CAMS model (Open-Meteo), scaled to the reference monitor. With these inputs the 2025 forecast error is ${R.cams ? R.cams.forecast_mae_cams_inputs : "higher"} instead of ${M.model_mae} µg/m³.</li><li>Historical data only; not medical advice.</li></ul>
     <h3>Guidelines & sources</h3><p>WHO global air quality guidelines (2021): PM2.5 24-hour mean 15 µg/m³, annual mean 5 µg/m³. Cigarette rule: Berkeley Earth. Base map © OpenStreetMap contributors © CARTO.</p>
     <h3>Team & tools</h3><p>SDS 311 group. Code, notebook and data pipeline: <a href="https://github.com/bakytbekasyl78-ux/almaty-pm25" target="_blank" rel="noopener">GitHub</a>. Built with the help of Claude (Anthropic) as a coding assistant.</p>`;
 }
