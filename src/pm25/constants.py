@@ -33,3 +33,17 @@ LON = 76.945
 # Chronological split (refined in Task 8 after looking at coverage)
 TRAIN_END = "2023-12-31"
 VAL_END = "2024-12-31"
+
+# Human-readable names of the model features (used in the notebook and on the website)
+_WEATHER_LABELS = {
+    "w_temp_c": "Temperature", "w_rh": "Humidity", "w_wind_ms": "Wind speed",
+    "w_wind_sin": "Wind from east/west", "w_wind_cos": "Wind from north/south",
+    "w_precip_mm": "Precipitation", "w_pressure_hpa": "Air pressure",
+}
+FEATURE_LABELS = {
+    "pm25_lag0": "PM2.5 today", "pm25_lag1": "PM2.5 yesterday", "pm25_lag2": "PM2.5 two days ago",
+    "pm25_roll7": "PM2.5 average of last 7 days",
+    "month_sin": "Time of year (sin)", "month_cos": "Time of year (cos)", "is_heating": "Heating season",
+    **{k: f"{v} today" for k, v in _WEATHER_LABELS.items()},
+    **{"next_" + k: f"{v} tomorrow" for k, v in _WEATHER_LABELS.items()},
+}

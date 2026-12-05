@@ -50,6 +50,36 @@
     "worst_hour": 19,
     "worst_hour_mean": 36.9
   },
+  "model": {
+    "baseline_mae": 8.76,
+    "baseline_r2": 0.59,
+    "baseline_rmse": 15.07,
+    "best_params": {
+      "loss": "absolute_error",
+      "max_depth": 4,
+      "n_estimators": 100
+    },
+    "exceedance_accuracy_baseline": 0.791,
+    "exceedance_accuracy_model": 0.826,
+    "exceedance_recall_baseline": 0.796,
+    "exceedance_recall_model": 0.821,
+    "mean7_mae": 8.97,
+    "model_mae": 6.53,
+    "model_r2": 0.79,
+    "model_rmse": 10.72,
+    "n_fit_days": 969,
+    "n_test_days": 311,
+    "skill": 0.255,
+    "test_end": "2025-11-12",
+    "test_start": "2025-01-01",
+    "top_feature": "PM2.5 today",
+    "variant_no_future_weather": {
+      "mae": 7.23,
+      "r2": 0.75,
+      "rmse": 11.73,
+      "skill": 0.175
+    }
+  },
   "stations": {
     "best_station_mean": 24.5,
     "best_station_name": "Nurly street",

@@ -21,6 +21,8 @@
 - **Из grading guide (`SDS311_Final_Project_Grading_Guide`):** сдаётся ровно **один** ноутбук в zip с данными; обязательны разделы questions, data description, cleaning, analysis, charts, **conclusions, sources**; в sources указать все источники данных, внешний код и **использованные AI-инструменты** (Claude). Поэтому: (1) в Task 6–7 добавить разделы «Conclusions» и «Sources & AI disclosure»; (2) итоговый ноутбук должен быть самодостаточным: `scripts/build_notebook.py` встраивает исходный код функций из `src/pm25/` прямо в ячейки, чтобы проверяющий видел код очистки в самом файле и не зависел от папки `src/`.
 - Погода запрашивается у Open-Meteo в UTC и переводится в Asia/Almaty на нашей стороне (иначе на переходе UTC+6 → UTC+5 появляется неоднозначный час и теряется строка). Итог: 50 664 часа, пропусков нет.
 
+- **Итог Phase A (2026-12-05):** ноутбук собран и выполняется целиком (≈ 10 с) через `scripts/build_notebook.py --execute`; 46 тестов проходят. Модель (Task 8): тест 2025-01-01 … 2025-11-12 (311 дней); MAE 8.76 у persistence, 7.23 у модели A (−17.5%), 6.53 у модели B (−25.5%). Реализация отличается от плана: вход `make_features` — `ref_daily` со столбцом `pm25`; дополнительно `tune_gbm`, `exceedance_scores`; `FEATURE_LABELS` лежат в `constants.py`; SHAP-таблица и прогнозы теста сохраняются в `data/processed/` самим ноутбуком.
+
 ## Global Constraints
 
 - Ноутбук называется ровно `SDS311_Project_GroupName.ipynb` (`GroupName` заменить на реальное имя группы, см. «Открытые вопросы»); проходит Restart & Run All без ошибок; сдаётся одним zip вместе с данными.

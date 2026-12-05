@@ -514,6 +514,161 @@ update_results(RESULTS_PATH, "weather", {
 })
 
 # %% [markdown]
+# ## 11. Q4: Can we predict tomorrow's PM2.5?
+#
+# **Task.** On day *t* predict the daily mean PM2.5 of day *t+1* at the reference station.
+#
+# **Features** (all known on day *t*): PM2.5 today, yesterday, two days ago, the 7-day average, today's weather,
+# time of year and a heating-season flag. Lags are computed on a full calendar, so "yesterday" is really yesterday.
+# We build two variants:
+#
+# * **Model A** uses only information up to today.
+# * **Model B** also uses *tomorrow's weather*. On the website this comes from a weather forecast; in training it is
+#   the archived weather of that day (reanalysis), so B is slightly optimistic compared with real use.
+#
+# **Model:** gradient boosting (many small decision trees, each correcting the errors of the previous ones), trained
+# only on our data with scikit-learn: free and without any outside service.
+#
+# **Honest evaluation.** The split is by time, never shuffled: train 2020-2023, validation 2024 (used only to choose
+# parameters), test 2025 (looked at once). The final model is re-fitted on train+validation. Baselines: **persistence**
+# ("tomorrow = today") and the **7-day average**. Metrics: MAE and RMSE in µg/m³ (lower is better) and R².
+
+# %%
+# INLINE: model
+
+# %%
+model_input = ref_daily[["date", "pm25"] + WEATHER_COLS]
+fitted, predictions, metrics, splits = {}, {}, {}, {}
+for name, use_next in [("A", False), ("B", True)]:
+    X, y = make_features(model_input, next_day_weather=use_next)
+    parts = temporal_split(X, y)
+    X_tr, y_tr = parts["train"]
+    X_va, y_va = parts["val"]
+    X_te, y_te = parts["test"]
+    best = tune_gbm(X_tr, y_tr, X_va, y_va)
+    model = fit_gbm(pd.concat([X_tr, X_va]), pd.concat([y_tr, y_va]), **best)
+    fitted[name] = (model, list(X.columns), best)
+    predictions[name] = pd.Series(model.predict(X_te), index=X_te.index)
+    metrics[name] = evaluate(y_te, predictions[name])
+    splits[name] = (X_te, y_te, len(X_tr) + len(X_va))
+    print(f"Model {name}: {len(X_tr)} train, {len(X_va)} validation, {len(X_te)} test days; best parameters {best}")
+
+X_te, y_te, n_fit_days = splits["B"]
+metrics["persistence"] = evaluate(y_te, persistence_forecast(X_te))
+metrics["7-day mean"] = evaluate(y_te, X_te["pm25_roll7"])
+table = pd.DataFrame(metrics).T.loc[["persistence", "7-day mean", "A", "B"]].round(2)
+table.index = ["Persistence (tomorrow = today)", "7-day average", "Model A (no weather for tomorrow)", "Model B (with tomorrow's weather)"]
+table.columns = ["MAE (µg/m³)", "RMSE (µg/m³)", "R²"]
+table
+
+# %%
+skill_a = skill_vs_baseline(metrics["A"]["mae"], metrics["persistence"]["mae"])
+skill_b = skill_vs_baseline(metrics["B"]["mae"], metrics["persistence"]["mae"])
+print(f"Test period: {X_te.index.min().date()} -> {X_te.index.max().date()} ({len(X_te)} days)")
+print(f"MAE reduction versus persistence: model A {skill_a:.1%}, model B {skill_b:.1%}")
+
+# By season: where does the model help?
+bad = {"season": X_te.index.month.map(season_of)}
+by_season = pd.DataFrame({
+    "persistence MAE": (y_te - persistence_forecast(X_te)).abs().groupby(bad["season"]).mean(),
+    "model B MAE": (y_te - predictions["B"]).abs().groupby(bad["season"]).mean(),
+    "days": y_te.groupby(bad["season"]).size(),
+}).round(1)
+by_season
+
+# %%
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.5), gridspec_kw={"width_ratios": [2, 1]})
+target_dates = y_te.index + pd.Timedelta(days=1)
+axes[0].plot(target_dates, y_te.values, color="black", lw=1.2, label="actual")
+axes[0].plot(target_dates, persistence_forecast(X_te).values, color="tab:gray", lw=0.9, alpha=0.8, label="persistence")
+axes[0].plot(target_dates, predictions["B"].values, color="tab:red", lw=1.1, label="model B")
+axes[0].set_xlabel("Date (2025 test period)")
+axes[0].set_ylabel("Daily mean PM2.5 (µg/m³)")
+axes[0].set_title("Forecast for the next day vs actual")
+axes[0].legend()
+axes[1].scatter(y_te, predictions["B"], s=10, alpha=0.5, color="tab:red")
+lim = max(y_te.max(), predictions["B"].max()) * 1.05
+axes[1].plot([0, lim], [0, lim], color="black", lw=0.8, ls="--")
+axes[1].set_xlim(0, lim)
+axes[1].set_ylim(0, lim)
+axes[1].set_xlabel("Actual PM2.5 (µg/m³)")
+axes[1].set_ylabel("Predicted PM2.5 (µg/m³)")
+axes[1].set_title("Model B: predicted vs actual")
+plt.tight_layout()
+plt.show()
+
+# %% [markdown]
+# **Reading.** The model follows the big winter episodes, but, like any forecast of smog, it underestimates the sharpest
+# peaks. It beats "tomorrow = today" and the 7-day average on the test year; tomorrow's weather adds a further gain.
+# The gain is real but **moderate**: persistence is already a strong baseline because smog lasts for days.
+
+# %% [markdown]
+# ### Can it warn about a bad day?
+# We ask a simpler question: will tomorrow be **above the WHO 24-hour guideline (15 µg/m³)**?
+
+# %%
+exceed = {
+    "persistence": exceedance_scores(y_te, persistence_forecast(X_te), WHO_DAILY),
+    "model B": exceedance_scores(y_te, predictions["B"], WHO_DAILY),
+}
+pd.DataFrame(exceed).T.round(3).rename(columns={"accuracy": "accuracy (all days)", "recall": "recall (bad days found)"})
+
+# %% [markdown]
+# ### Why? Feature importance with SHAP
+# SHAP values show how much each feature pushed an individual prediction up or down; averaged over the test days
+# they give a fair ranking of what the model relies on.
+
+# %%
+import shap
+
+model_b, feature_names_b, best_b = fitted["B"]
+shap_values = shap.TreeExplainer(model_b).shap_values(X_te)
+shap_summary = pd.DataFrame({"feature": feature_names_b, "mean_abs_shap": np.abs(shap_values).mean(axis=0)})
+shap_summary = shap_summary.sort_values("mean_abs_shap", ascending=False).reset_index(drop=True)
+shap_summary["label"] = shap_summary["feature"].map(FEATURE_LABELS)
+
+top = shap_summary.head(10).iloc[::-1]
+fig, ax = plt.subplots(figsize=(7.5, 4.5))
+ax.barh(top["label"], top["mean_abs_shap"], color="tab:red")
+ax.set_xlabel("Mean |SHAP value| (µg/m³ effect on the forecast)")
+ax.set_title("What drives tomorrow's forecast? (model B, test days)")
+plt.tight_layout()
+plt.show()
+shap_summary.head(8)
+
+# %% [markdown]
+# **Reading.** Today's pollution level dominates, which is why persistence is hard to beat; the weather features
+# (temperature, tomorrow's wind and precipitation) explain the *changes* between today and tomorrow.
+
+# %%
+update_results(RESULTS_PATH, "model", {
+    "test_start": str(X_te.index.min().date()), "test_end": str(X_te.index.max().date()),
+    "n_test_days": int(len(X_te)), "n_fit_days": int(n_fit_days),
+    "baseline_mae": round(metrics["persistence"]["mae"], 2), "baseline_rmse": round(metrics["persistence"]["rmse"], 2),
+    "baseline_r2": round(metrics["persistence"]["r2"], 2),
+    "mean7_mae": round(metrics["7-day mean"]["mae"], 2),
+    "model_mae": round(metrics["B"]["mae"], 2), "model_rmse": round(metrics["B"]["rmse"], 2),
+    "model_r2": round(metrics["B"]["r2"], 2), "skill": round(skill_b, 3),
+    "variant_no_future_weather": {
+        "mae": round(metrics["A"]["mae"], 2), "rmse": round(metrics["A"]["rmse"], 2),
+        "r2": round(metrics["A"]["r2"], 2), "skill": round(skill_a, 3),
+    },
+    "exceedance_accuracy_model": round(exceed["model B"]["accuracy"], 3),
+    "exceedance_accuracy_baseline": round(exceed["persistence"]["accuracy"], 3),
+    "exceedance_recall_model": round(exceed["model B"]["recall"], 3),
+    "exceedance_recall_baseline": round(exceed["persistence"]["recall"], 3),
+    "top_feature": str(shap_summary.loc[0, "label"]),
+    "best_params": {k: (v if isinstance(v, str) else int(v)) for k, v in best_b.items()},
+})
+save_model(fitted["A"][0], fitted["A"][1], PROCESSED / "model_A.joblib")
+save_model(model_b, feature_names_b, PROCESSED / "model_B.joblib")
+shap_summary.to_csv(PROCESSED / "shap_summary.csv", index=False)
+pd.DataFrame({
+    "date": target_dates, "actual": y_te.values, "persistence": persistence_forecast(X_te).values,
+    "model_a": predictions["A"].values, "model_b": predictions["B"].values,
+}).to_parquet(PROCESSED / "test_predictions.parquet")
+
+# %% [markdown]
 # ## 12. Saving processed data and key numbers
 # Processed tables go to `data/processed/`. Key numbers go to `results.json`; later the website,
 # slides and video read their numbers only from this file.
@@ -541,3 +696,58 @@ update_results(RESULTS_PATH, "cleaning", {
     row["step"]: int(row["rows_removed"]) for _, row in cleaning_log.iloc[1:].iterrows()
 })
 load_results(RESULTS_PATH)["data"]
+
+# %% [markdown]
+# ## 13. Conclusions and limitations
+# (The numbers below are read from `results.json`, so they always match the analysis above.)
+
+# %%
+from IPython.display import Markdown, display
+
+R = load_results(RESULTS_PATH)
+E, H, S, W, M = R["exceedance"], R["hours"], R["stations"], R["weather"], R["model"]
+display(Markdown(f"""
+**Q1 - When?** PM2.5 is a *winter* problem. At the reference station the heating-season average is
+**{E['heating_mean']} µg/m³** against **{E['nonheating_mean']} µg/m³** in the warm months, and
+**{E['share_days_above_who_daily_heating']:.0%}** of heating-season days exceed the WHO 24-hour guideline
+({E['who_daily']:g} µg/m³) versus {E['share_days_above_who_daily_nonheating']:.0%} of warm-season days. The evening is the worst
+time of day (**{H['worst_hour']:02d}:00**, {H['worst_hour_mean']} µg/m³; best **{H['best_hour']:02d}:00**, {H['best_hour_mean']} µg/m³).
+The day of the week barely matters ({H['weekday_min_mean']}-{H['weekday_max_mean']} µg/m³). Even the best-covered years
+(2023-2025) average {E['annual_mean_by_year']['2023']}-{E['annual_mean_by_year']['2025']} µg/m³, about five times the WHO annual
+guideline of {E['who_annual']:g} µg/m³.
+
+**Q2 - Where?** In the winter 2025 window station averages range from **{S['best_station_mean']}** ({S['best_station_name']}) to
+**{S['worst_station_mean']}** µg/m³ ({S['worst_station_name']}), a factor of {S['spread_ratio']}. Location matters, but different
+sensor providers are not calibrated against each other.
+
+**Q3 - Why?** Temperature has the strongest negative relation with PM2.5 (Spearman rho =
+{W['spearman_all_days']['Temperature (°C)']} over all days, {W['spearman_heating']['Temperature (°C)']} inside the heating season);
+precipitation also goes with cleaner air in winter. This is association, not causation: cold weather also means more heating.
+
+**Q4 - Forecast.** On the 2025 test days ({M['n_test_days']} days) the model's mean absolute error is
+**{M['model_mae']} µg/m³** against {M['baseline_mae']} for "tomorrow = today", an improvement of **{M['skill']:.0%}**
+(**{M['variant_no_future_weather']['skill']:.0%}** without tomorrow's weather). The gain is real but moderate.
+
+**Limitations.**
+* Before April 2024 only one station exists, so long-term results rest on a single monitor, and 2021-2022 have many gaps
+  (stuck values were removed, nothing was interpolated).
+* The three sensor networks differ in calibration; the many-station maps cover short windows.
+* The forecast is evaluated on one test year; model B uses archived weather for tomorrow, so real-life accuracy with a weather
+  forecast will be a little lower. The test set ends in November 2025, before the December smog.
+* Heating-season months (October-March) are our simplification of the real heating period.
+"""))
+
+# %% [markdown]
+# ## 14. Sources and AI disclosure
+#
+# **Data**
+# * Air quality: Kaggle dataset *Historical Air Quality Measurements: Almaty, KZ* (`fichka/almaty-air-quality-history`,
+#   licence MIT), compiled from the OpenAQ platform (openaq.org).
+# * Weather: Open-Meteo Historical Weather API (open-meteo.com); *weather data by Open-Meteo.com*.
+# * Guideline values: World Health Organization, *WHO global air quality guidelines* (2021): PM2.5 annual mean 5 µg/m³,
+#   24-hour mean 15 µg/m³.
+#
+# **Software:** Python, pandas, NumPy, SciPy, scikit-learn, SHAP, matplotlib, jupytext, nbconvert.
+#
+# **AI tools:** the code, tests and text of this notebook were developed with the help of **Claude (Anthropic, via Claude
+# Code)** as a coding assistant, under the direction of the group. *(Team: confirm or edit this statement before submission.)*
