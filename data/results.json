@@ -87,6 +87,10 @@
       "skill": 0.175
     }
   },
+  "site": {
+    "repo": "https://github.com/bakytbekasyl78-ux/almaty-pm25",
+    "url": "https://bakytbekasyl78-ux.github.io/almaty-pm25/"
+  },
   "stations": {
     "best_station_mean": 24.5,
     "best_station_name": "Nurly street",
