@@ -10,12 +10,11 @@ for _p in (_SITE, _SITE.parent / "src"):
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from app_lib import who  # noqa: E402
+from app_lib import ui, who  # noqa: E402
 from app_lib.advice import best_worst_hours  # noqa: E402
 from app_lib.data import load, station_label  # noqa: E402
 
-st.title("Best hours to be outside")
-st.markdown("Pick a station and a season. We look at the **historical** average for each hour of the day.")
+ui.page_header("Practical", "Best hours to be outside", "Pick a station and a season. We look at the <b>historical</b> average for each hour of the day.")
 
 prof = load("advice_profiles.parquet")
 stations = load("stations.parquet")

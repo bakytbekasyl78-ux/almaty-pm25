@@ -10,12 +10,12 @@ for _p in (_SITE, _SITE.parent / "src"):
 import plotly.express as px  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from app_lib import who  # noqa: E402
+from app_lib import ui, who  # noqa: E402
 from app_lib.data import PROVIDER_NOTE, load  # noqa: E402
 from app_lib.maps import filter_map  # noqa: E402
 
-st.title("Map over time")
-st.markdown("Average PM2.5 per station for the chosen month. Move the slider to watch the heating season arrive.")
+ui.page_header("Where", "Map over time", "Average PM2.5 per station for the chosen month. Move the slider and watch the heating season roll over the city.")
+ui.aqi_legend()
 
 monthly = load("monthly_station.parquet")
 stations = load("stations.parquet")
@@ -41,7 +41,7 @@ else:
     )
     fig.update_traces(marker={"size": 13})
     fig.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
-    st.plotly_chart(fig)
+    st.plotly_chart(fig, config={"scrollZoom": False})  # page scrolling must not zoom the map
     label = "all day" if hour is None else f"{hour:02d}:00"
     st.caption(f"{len(data)} stations, {month}, {label}. Green = within the WHO 24-hour guideline (15 µg/m³); "
                "the colour scale is the same on every page.")

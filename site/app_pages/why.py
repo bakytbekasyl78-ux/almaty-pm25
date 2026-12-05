@@ -10,10 +10,11 @@ for _p in (_SITE, _SITE.parent / "src"):
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from app_lib import ui  # noqa: E402
 from app_lib.data import load, results  # noqa: E402
 from pm25.constants import FEATURE_LABELS  # noqa: E402
 
-st.title("Why? What drives tomorrow's smog")
+ui.page_header("Why", "What drives tomorrow's smog", "What the forecasting model relies on, measured with SHAP and explained in plain words.")
 st.markdown(
     "Our forecasting model learned from 2020-2024 data. **SHAP values** measure how much each piece of "
     "information moved the model's forecast, on average, on the 2025 test days. Longer bar = more influence."

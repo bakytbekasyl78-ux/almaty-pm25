@@ -9,27 +9,29 @@ for _p in (_SITE, _SITE.parent / "src"):
 
 import streamlit as st  # noqa: E402
 
+from app_lib import ui, who  # noqa: E402
 from app_lib.data import results  # noqa: E402
 
 R = results()
 E, H, M, D = R["exceedance"], R["hours"], R["model"], R["data"]
 
-st.title("Almaty Air: what 6 years of PM2.5 data say")
-st.markdown(
-    "Fine particles (**PM2.5**) are the most harmful common air pollutant. We cleaned "
-    f"**{D['n_rows_clean']:,}** hourly measurements from **{D['n_stations_used']}** stations "
-    f"({D['period_start'][:4]}-{D['period_end'][:4]}) and asked when, where and why Almaty's air is bad."
+ui.hero(
+    "SDS 311 · Almaty air quality",
+    "The mountains are there. Can you see them?",
+    f"We cleaned <b>{D['n_rows_clean']:,}</b> hourly PM2.5 readings from <b>{D['n_stations_used']}</b> stations "
+    f"({D['period_start'][:4]}-{D['period_end'][:4]}) to find out when, where and why Almaty's air turns grey.",
+    pm25=E["heating_mean"],
 )
-
-c1, c2 = st.columns(2)
-c1.metric("Heating-season days above WHO guideline", f"{E['share_days_above_who_daily_heating']:.0%}",
-          help=f"Daily mean above {E['who_daily']:g} µg/m³, reference station, Oct-Mar")
-c2.metric("Average PM2.5: winter vs summer", f"{E['heating_mean']:g} vs {E['nonheating_mean']:g}",
-          help="µg/m³, heating season (Oct-Mar) vs the rest of the year")
-c3, c4 = st.columns(2)
-c3.metric("Worst hour (all-year average)", f"{H["worst_hour"]:02d}:00", help=f"{H["worst_hour_mean"]} µg/m³ on average at the reference station; in winter it stays high from midday to evening")
-c4.metric("Forecast better than 'tomorrow = today'", f"{M['skill']:.0%}",
-          help=f"Mean absolute error {M['model_mae']} vs {M['baseline_mae']} µg/m³ on {M['n_test_days']} test days in 2025")
+ui.kpi_cards([
+    (f"{E['share_days_above_who_daily_heating']:.0%}", "of heating-season days above the WHO 24-h guideline", who.color(60)),
+    (f"{E['heating_mean']:g}", f"µg/m³ winter average, vs {E['nonheating_mean']:g} in summer", who.color(E["heating_mean"])),
+    (f"{H['worst_hour']:02d}:00", "worst hour on average over the year (reference station)", who.color(36)),
+    (f"{M['skill']:.0%}", f"smaller forecast error than 'tomorrow = today' ({M['model_mae']} vs {M['baseline_mae']} µg/m³)", "#4f7fb0"),
+])
+st.subheader("Two skies, one city")
+st.markdown("The same view drawn with the average PM2.5 of a summer day and of a winter day at the reference station. "
+            "The haze density follows the data.")
+ui.two_skies(E["nonheating_mean"], E["heating_mean"])
 
 st.subheader("Explore")
 st.page_link("app_pages/map.py", label="Map over time: how pollution moves across the city", icon=":material/map:")
@@ -39,4 +41,3 @@ st.page_link("app_pages/why.py", label="Why? What drives smog, in plain words", 
 st.page_link("app_pages/cigarettes.py", label="How many cigarettes is a day of this air?", icon=":material/smoking_rooms:")
 st.page_link("app_pages/forecast.py", label="Tomorrow's forecast", icon=":material/online_prediction:")
 
-st.caption("SDS 311 Final Project. Data: OpenAQ via Kaggle (MIT licence) and Open-Meteo. Not medical advice.")

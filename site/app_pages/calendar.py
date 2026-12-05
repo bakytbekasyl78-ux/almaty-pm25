@@ -10,7 +10,7 @@ for _p in (_SITE, _SITE.parent / "src"):
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from app_lib import who  # noqa: E402
+from app_lib import ui, who  # noqa: E402
 from app_lib.calendar import to_grid  # noqa: E402
 from app_lib.data import load  # noqa: E402
 from pm25.analysis import exceedance_share  # noqa: E402
@@ -18,7 +18,8 @@ from pm25.constants import WHO_DAILY  # noqa: E402
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-st.title("Smog calendar")
+ui.page_header("When", "Smog calendar", "Every day since 2020, one square per day. Winters glow red; summers stay green.")
+ui.aqi_legend()
 cal = load("calendar_daily.parquet")
 series = st.radio("Series", sorted(cal["series"].unique(), reverse=True))
 d = cal[cal["series"] == series]

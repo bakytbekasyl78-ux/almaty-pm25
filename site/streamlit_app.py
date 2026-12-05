@@ -9,7 +9,12 @@ for _p in (_SITE, _SITE.parent / "src"):
 
 import streamlit as st  # noqa: E402
 
-st.set_page_config(page_title="Almaty Air · PM2.5", page_icon="🌫️", layout="centered")
+st.set_page_config(page_title="Almaty Air · PM2.5", page_icon=":material/airwave:", layout="centered")
+
+from app_lib import ui  # noqa: E402
+
+ui.inject_css()
+ui.apply_plotly_theme()
 
 pages = [
     st.Page("app_pages/home.py", title="Overview", icon=":material/home:", default=True),
@@ -22,3 +27,4 @@ pages = [
     st.Page("app_pages/methodology.py", title="Methodology", icon=":material/menu_book:"),
 ]
 st.navigation(pages).run()
+ui.footer()

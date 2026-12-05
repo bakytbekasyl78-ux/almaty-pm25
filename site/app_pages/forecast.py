@@ -11,10 +11,10 @@ import joblib  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from app_lib import forecast, who  # noqa: E402
+from app_lib import forecast, ui, who  # noqa: E402
 from app_lib.data import DATA, load, results  # noqa: E402
 
-st.title("Tomorrow's forecast")
+ui.page_header("Next", "Tomorrow's forecast", "Our model, trained on 2020-2024, predicts the next day's average PM2.5 at the reference station.")
 M = results()["model"]
 
 

@@ -9,11 +9,12 @@ for _p in (_SITE, _SITE.parent / "src"):
 
 import streamlit as st  # noqa: E402
 
+from app_lib import ui  # noqa: E402
 from app_lib.data import REPO_URL, results  # noqa: E402
 
 R = results()
 D, C = R["data"], R["cleaning"]
-st.title("Methodology")
+ui.page_header("How", "Methodology", "Sources, cleaning, models and limitations: everything behind the numbers.")
 st.markdown(f"""
 **Data.** {D['n_rows_raw']:,} hourly PM2.5 readings from {D['n_stations_raw']} stations (OpenAQ, via the Kaggle dataset
 *fichka/almaty-air-quality-history*, MIT licence), {D['period_start']} to {D['period_end']}. Weather: Open-Meteo.

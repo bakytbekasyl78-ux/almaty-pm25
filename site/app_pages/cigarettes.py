@@ -9,10 +9,10 @@ for _p in (_SITE, _SITE.parent / "src"):
 
 import streamlit as st  # noqa: E402
 
-from app_lib import cigarette, who  # noqa: E402
+from app_lib import cigarette, ui, who  # noqa: E402
 from app_lib.data import load, results  # noqa: E402
 
-st.title("Cigarette equivalent")
+ui.page_header("Feel it", "Cigarette equivalent", "Turning micrograms into something everyone understands.")
 st.markdown(
     "A rule of thumb from **Berkeley Earth**: breathing air with a daily average of **22 µg/m³** of PM2.5 "
     "harms health roughly as much as smoking **one cigarette a day**."
@@ -29,7 +29,7 @@ else:
 cigs = cigarette.equivalent(value)
 st.metric(f"{value:g} µg/m³ for a day ≈", f"{cigs:.1f} cigarettes")
 st.markdown(f"Level: **{who.band(value)[0]}**. Over a heating season of 182 such days ≈ **{cigs * 182:.0f} cigarettes**.")
-st.progress(min(cigs / 10, 1.0), text="scale: 0 to 10 cigarettes per day")
+ui.cigarettes_row(cigs)
 st.warning("Rough estimate for awareness only, not a medical assessment. Air pollution affects everyone, "
            "including children and the elderly, unlike smoking.")
 st.caption(f"Source: [Berkeley Earth, Air Pollution and Cigarette Equivalence]({cigarette.SOURCE_URL}). "
