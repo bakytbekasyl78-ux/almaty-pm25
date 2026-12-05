@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205b";
+import { predict } from "./model.js?v=20261205c";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
@@ -336,12 +336,19 @@ function mapSection(data) {
         map.getSource("cols").setData(colGeo());
         $("#map-probe").textContent = "";
       };
-      slider.addEventListener("input", update); hourSel.addEventListener("change", update);
+      // fast slider drags: redraw at most every 150 ms (a newer image would abort the one still loading)
+      let busy = false, again = false;
+      const schedule = () => {
+        if (busy) { again = true; return; }
+        busy = true; update();
+        setTimeout(() => { busy = false; if (again) { again = false; schedule(); } }, 150);
+      };
+      slider.addEventListener("input", schedule); hourSel.addEventListener("change", schedule);
       let timer = null;
       $("#map-play").addEventListener("click", () => {
         if (timer) { clearInterval(timer); timer = null; $("#map-play").textContent = "▶ Play"; return; }
         $("#map-play").textContent = "❚❚ Pause";
-        timer = setInterval(() => { slider.value = (+slider.value + 1) % months.length; update(); }, 1100);
+        timer = setInterval(() => { slider.value = (+slider.value + 1) % months.length; schedule(); }, 1100);
       });
       // two views: a continuous surface over the whole city, or the stations as 3D towers
       document.querySelectorAll("#map-mode .btn").forEach((b) => b.addEventListener("click", () => {
