@@ -8,3 +8,8 @@ dist/
 .DS_Store
 .pytest_cache/
 notebooks/SDS311_Project_*.py
+
+# video: captured frames and renders are rebuilt by video/*.py
+video/capture/
+video/frames/
+video/out/*.wav
