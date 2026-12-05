@@ -1,4 +1,32 @@
 {
+  "cams": {
+    "by_season": {
+      "heating": {
+        "airnow_mean": 40.7,
+        "cams_mean": 28.1,
+        "days": 516,
+        "spearman": 0.64
+      },
+      "non-heating": {
+        "airnow_mean": 12.2,
+        "cams_mean": 16.0,
+        "days": 531,
+        "spearman": 0.55
+      }
+    },
+    "days": 1047,
+    "forecast_mae_cams_inputs": 7.8,
+    "forecast_mae_real_inputs": 6.53,
+    "period": "2022-09-23 .. 2025-11-13",
+    "persistence_mae_real_inputs": 8.76,
+    "scale": {
+      "heating": 1.473,
+      "non-heating": 0.734
+    },
+    "scale_fit_period": "2022-09-23 .. 2024-12-31",
+    "spearman_all": 0.78,
+    "test_days": 311
+  },
   "cleaning": {
     "1. missing": 13990,
     "2. duplicates": 0,

@@ -11,10 +11,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="assets/css/style.css?v=20261205c" rel="stylesheet">
+  <link href="assets/css/style.css?v=20261205d" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
-  <script type="module" src="assets/js/main.js?v=20261205c"></script>
+  <script type="module" src="assets/js/main.js?v=20261205d"></script>
 </head>
 <body>
   <nav class="nav" aria-label="Sections">
@@ -189,8 +189,10 @@
         <div class="grid2">
           <div class="card glow reveal">
             <div class="banner" id="fc-banner"></div>
-            <label class="muted" for="fc-range">Today's PM2.5 (assumed similar over the past week): <b id="fc-today" style="color:var(--text)">46</b> µg/m³</label>
+            <label class="muted" for="fc-range"><span id="fc-src">Today's PM2.5, your choice (assumed similar over the past week)</span>: <b id="fc-today" style="color:var(--text)">46</b> µg/m³</label>
             <input id="fc-range" type="range" min="3" max="200" value="46">
+            <button class="btn" id="fc-auto" hidden>Use today's CAMS estimate</button>
+            <p class="muted" id="fc-cams" style="font-size:.84rem;margin-top:10px"></p>
             <div id="chart-gauge" class="chart" style="height:300px" role="img" aria-label="Forecast gauge"></div>
             <p class="muted" id="fc-weather" style="font-size:.88rem"></p>
           </div>
