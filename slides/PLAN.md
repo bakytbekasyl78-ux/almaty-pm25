@@ -4,7 +4,7 @@
 **What it is about:** our notebook — the questions, the hypotheses, the findings, our charts and our pandas code.
 No website screenshots and no website design: the site appears only in the video (slide 24), then the QR slide.
 **Numbers:** all from `results.json`. **Charts:** the notebook's charts re-drawn in the deck's colours (`slides/figures.py`).
-**Speakers:** A = slides 1-6, B = 7-12, C = 13-18, D = 19-25 (names to be filled in).
+**Speakers:** three — Speaker 1 = slides 1-8, Speaker 2 = 9-16, Speaker 3 = 17-25; the full text is in `slides/SCRIPT.md`.
 
 **Design ("lab notebook"):** deep ink background with a faint dot grid, amber accent, Cambria serif headlines + Calibri
 text + Courier New code, square panels, an amber section tag, a Q1-Q4 tracker in the corner of every findings slide,
