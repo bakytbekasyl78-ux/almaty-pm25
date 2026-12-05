@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Almaty Air · What six years of PM2.5 data say</title>
+  <meta name="description" content="SDS 311 project: when, where and why the air in Almaty is polluted, with a next-day PM2.5 forecast.">
+  <meta name="theme-color" content="#060a13">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 26 L11 12 L16 19 L21 9 L30 26Z' fill='%23f5a524'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script type="module" src="assets/js/main.js"></script>
+</head>
+<body>
+  <nav class="nav" aria-label="Sections">
+    <div class="logo">Almaty<span>·</span>Air</div>
+    <div class="links">
+      <a class="l" href="#year">When</a>
+      <a class="l" href="#calendar">Calendar</a>
+      <a class="l" href="#map-section">Where</a>
+      <a class="l" href="#hours">Best hours</a>
+      <a class="l" href="#why">Why</a>
+      <a class="l" href="#feel">Feel it</a>
+      <a class="l" href="#forecast">Forecast</a>
+      <a class="l" href="#method">Method</a>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <canvas id="haze" aria-hidden="true"></canvas>
+    <div class="hero-content">
+      <span class="kicker">SDS 311 · Almaty air quality</span>
+      <h1>The mountains are there. <span class="grad">Can you see them?</span></h1>
+      <p class="lead" id="hero-lead">Six years of hourly PM2.5 data from Almaty's sensors: when, where and why the city disappears into smog.</p>
+      <div class="sim" role="group" aria-label="Haze simulator">
+        <div>
+          <div class="value" id="sim-value">46<small>µg/m³</small></div>
+          <div class="meta"><span class="chip" id="sim-band"><span class="dot"></span><span>High</span></span>
+            <span class="chip" id="sim-cigs">≈ 2.1 cigarettes / day</span></div>
+        </div>
+        <div>
+          <div class="presets">
+            <button class="btn" data-preset="summer">Summer day</button>
+            <button class="btn on" data-preset="winter">Winter average</button>
+            <button class="btn" data-preset="worst">Worst day</button>
+          </div>
+          <label class="muted" for="sim-range" style="font-size:.85rem">Drag to change the daily PM2.5 and watch the view</label>
+          <input id="sim-range" type="range" min="2" max="200" step="1" value="46">
+        </div>
+      </div>
+    </div>
+    <div class="scroll-cue">Scroll</div>
+  </header>
+
+  <main>
+    <div class="wrap kpis" id="kpis"></div>
+
+    <section class="block" id="year">
+      <div class="wrap grid2">
+        <div class="reveal">
+          <div class="head">
+            <span class="kicker">When</span>
+            <h2>A year in one breath</h2>
+            <p>Each petal is one month: its length is the average daily PM2.5 at the reference monitor (2020-2025), its colour the air-quality level. The white ring is the WHO 24-hour guideline.</p>
+          </div>
+          <div class="card glow">
+            <h3 id="year-note-title"></h3>
+            <p class="muted" id="year-note"></p>
+          </div>
+        </div>
+        <div class="card reveal d1"><div id="chart-year" class="chart tall" role="img" aria-label="Monthly average PM2.5 in a polar chart"></div></div>
+      </div>
+    </section>
+
+    <section class="block" id="calendar">
+      <div class="wrap">
+        <div class="head reveal">
+          <span class="kicker">Every day</span>
+          <h2>The smog calendar</h2>
+          <p>One square per day. Winters glow red, summers stay green. Empty squares are days without data, never "clean air".</p>
+        </div>
+        <div class="card reveal">
+          <div class="controls">
+            <select id="cal-series" aria-label="Series"></select>
+            <div id="cal-years" class="presets" style="margin:0"></div>
+          </div>
+          <div id="chart-cal" class="chart" style="height:300px" role="img" aria-label="Calendar heatmap of daily PM2.5"></div>
+          <p class="muted" id="cal-note"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="map-section">
+      <div class="wrap">
+        <div class="head reveal">
+          <span class="kicker">Where</span>
+          <h2>A city of towers of smog</h2>
+          <p>Every column is a station; its height and colour show the month's average PM2.5. Press play and watch the heating season roll over Almaty.</p>
+        </div>
+        <div class="controls reveal">
+          <button class="btn" id="map-play" aria-label="Play months">▶ Play</button>
+          <input id="map-month" type="range" min="0" max="1" value="0" style="flex:1;min-width:160px" aria-label="Month">
+          <select id="map-hour" aria-label="Time of day"><option value="-1">All day</option></select>
+          <button class="btn on" id="map-3d">3D</button>
+        </div>
+        <div class="map-wrap reveal">
+          <div id="map" role="img" aria-label="Map of stations with PM2.5 columns"></div>
+          <div class="map-overlay"><div class="m" id="map-label">2025-01</div><div class="muted" id="map-count" style="font-size:.85rem"></div></div>
+        </div>
+        <div class="legend reveal" style="margin-top:14px"><span>0</span><div class="scale"><i title="WHO 15 µg/m³"></i></div><span>150+ µg/m³ · white tick = WHO 24-h guideline</span></div>
+        <p class="muted reveal" style="font-size:.88rem">Three sensor networks are mixed (AirNow reference monitor, Clarity, AirGradient low-cost sensors); they are not calibrated against each other, so AirGradient columns are typically taller.</p>
+      </div>
+    </section>
+
+    <section class="block" id="hours">
+      <div class="wrap grid2">
+        <div class="reveal">
+          <div class="head">
+            <span class="kicker">Practical</span>
+            <h2>The best hours to be outside</h2>
+            <p>Historical average for every hour of the day at the station you choose. Based on past data, not a live reading and not medical advice.</p>
+          </div>
+          <div class="controls">
+            <select id="hours-station" aria-label="Station"></select>
+          </div>
+          <div class="presets" id="hours-season">
+            <button class="btn on" data-season="heating">Heating season · Oct-Mar</button>
+            <button class="btn" data-season="non-heating">Warm season · Apr-Sep</button>
+          </div>
+          <div class="hours-chips" id="hours-chips"></div>
+        </div>
+        <div class="card reveal d1"><div id="chart-hours" class="chart" role="img" aria-label="Average PM2.5 by hour"></div></div>
+      </div>
+    </section>
+
+    <section class="block" id="why">
+      <div class="wrap grid2">
+        <div class="card reveal"><div id="chart-shap" class="chart tall" role="img" aria-label="Feature importance of the forecast model"></div></div>
+        <div class="reveal d1">
+          <div class="head">
+            <span class="kicker">Why</span>
+            <h2>What drives tomorrow's smog</h2>
+            <p>What our forecasting model relies on, measured with SHAP values on the 2025 test days.</p>
+          </div>
+          <div class="plain" id="why-cards"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="feel">
+      <div class="wrap">
+        <div class="head reveal">
+          <span class="kicker">Feel it</span>
+          <h2>How many cigarettes is a day of this air?</h2>
+          <p>Berkeley Earth's rule of thumb: a daily average of 22 µg/m³ of PM2.5 harms health about as much as smoking one cigarette a day.</p>
+        </div>
+        <div class="card glow reveal">
+          <div class="presets" id="feel-presets">
+            <button class="btn" data-v="summer">Summer day</button>
+            <button class="btn on" data-v="winter">Winter average</button>
+            <button class="btn" data-v="worst">Worst day</button>
+          </div>
+          <input id="feel-range" type="range" min="0" max="220" value="46" aria-label="Daily PM2.5">
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-top:14px">
+            <div class="big" id="feel-n">2.1</div><div class="muted">cigarettes a day at <b id="feel-v" style="color:var(--text)">46</b> µg/m³ · <span id="feel-season"></span></div>
+          </div>
+          <div class="cigs" id="cigs" aria-hidden="true"></div>
+          <p class="muted" style="font-size:.86rem">A rough estimate for awareness, not a medical assessment. Unlike smoking, polluted air reaches everyone, including children. Source: <a href="https://berkeleyearth.org/air-pollution-and-cigarette-equivalence" target="_blank" rel="noopener">Berkeley Earth</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="forecast">
+      <div class="wrap">
+        <div class="head reveal">
+          <span class="kicker">Tomorrow</span>
+          <h2>Our model, running in your browser</h2>
+          <p>A gradient-boosting model trained on 2020-2024 predicts tomorrow's average PM2.5 at the reference monitor. It runs right here, with the live weather forecast.</p>
+        </div>
+        <div class="grid2">
+          <div class="card glow reveal">
+            <div class="banner" id="fc-banner"></div>
+            <label class="muted" for="fc-range">Today's PM2.5 (assumed similar over the past week): <b id="fc-today" style="color:var(--text)">46</b> µg/m³</label>
+            <input id="fc-range" type="range" min="3" max="200" value="46">
+            <div id="chart-gauge" class="chart" style="height:300px" role="img" aria-label="Forecast gauge"></div>
+            <p class="muted" id="fc-weather" style="font-size:.88rem"></p>
+          </div>
+          <div class="card reveal d1">
+            <h3>How did it do on 2025, a year it never saw?</h3>
+            <div id="chart-replay" class="chart" style="height:330px" role="img" aria-label="Actual vs predicted PM2.5 in 2025"></div>
+            <div class="stat-row" id="fc-stats"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="method">
+      <div class="wrap">
+        <div class="head reveal">
+          <span class="kicker">How</span>
+          <h2>Methodology & sources</h2>
+        </div>
+        <div class="method reveal" id="method-text"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">SDS 311 Final Project · Data: OpenAQ via Kaggle (MIT licence), Open-Meteo · Built with the help of Claude (Anthropic) as a coding assistant · <a href="https://github.com/bakytbekasyl78-ux/almaty-pm25" target="_blank" rel="noopener">Code & notebook</a></div>
+  </footer>
+</body>
+</html>

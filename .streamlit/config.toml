@@ -1,6 +1,0 @@
-[theme]
-primaryColor = "#d7301f"
-base = "light"
-
-[server]
-headless = true
