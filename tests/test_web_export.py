@@ -69,3 +69,11 @@ def test_cams_scaling_is_exported():
     cams = json.loads((DATA / "results.json").read_text())["cams"]
     assert cams["scale"]["heating"] > 1 > cams["scale"]["non-heating"] > 0   # CAMS too low in winter, too high in summer
     assert cams["forecast_mae_real_inputs"] < cams["forecast_mae_cams_inputs"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_site_javascript_parses():
+    """A syntax error in main.js blanks the whole page, so check every site script before deploying."""
+    for js in (ROOT / "web" / "assets" / "js").glob("*.js"):
+        proc = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
+        assert proc.returncode == 0, f"{js.name}: {proc.stderr[-500:]}"
