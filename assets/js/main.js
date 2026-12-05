@@ -1,0 +1,490 @@
+// Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
+import { predict } from "./model.js";
+
+const WHO = 15;
+// one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
+const BANDS = [
+  [15, "Within WHO guideline", "#34d399"],
+  [35, "Above guideline", "#facc15"],
+  [55, "High", "#fb923c"],
+  [150, "Very high", "#ef4444"],
+  [Infinity, "Extreme", "#c084fc"],
+];
+const band = (v) => BANDS.find((b) => v <= b[0]);
+const colorOf = (v) => band(v)[2];
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FONT = "Inter, system-ui, sans-serif";
+const $ = (s) => document.querySelector(s);
+
+async function loadAll() {
+  const names = ["results", "stations", "monthly", "calendar", "profiles", "shap", "predictions", "model", "months_ref", "weather_typical"];
+  const out = {};
+  await Promise.all(names.map(async (n) => { out[n] = await (await fetch(`data/${n}.json`)).json(); }));
+  return out;
+}
+
+/* ---------- helpers ---------- */
+function whenVisible(el, fn, margin = "120px") {
+  if (!("IntersectionObserver" in window)) return fn();
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); fn(); } }, { rootMargin: margin });
+  io.observe(el);
+}
+function countUp(el, to, { decimals = 0, suffix = "", prefix = "", duration = 1600 } = {}) {
+  if (reduced) { el.textContent = prefix + to.toFixed(decimals) + suffix; return; }
+  const t0 = performance.now();
+  const step = (t) => {
+    const p = Math.min(1, (t - t0) / duration);
+    const e = 1 - Math.pow(1 - p, 4);
+    el.textContent = prefix + (to * e).toFixed(decimals) + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function setChip(el, v) {
+  const [, label, color] = band(v);
+  el.style.color = color;
+  el.innerHTML = `<span class="dot"></span><span style="color:var(--text)">${label}</span>`;
+}
+function chart(el) {
+  const c = echarts.init(el, null, { renderer: "canvas" });
+  window.addEventListener("resize", () => c.resize());
+  return c;
+}
+const axisStyle = {
+  axisLine: { lineStyle: { color: "rgba(255,255,255,.18)" } },
+  axisLabel: { color: "#9aa7bd", fontFamily: FONT },
+  splitLine: { lineStyle: { color: "rgba(255,255,255,.06)" } },
+};
+const tooltip = { backgroundColor: "rgba(11,19,34,.95)", borderColor: "rgba(255,255,255,.12)", textStyle: { color: "#e9eef6", fontFamily: FONT } };
+
+/* ---------- 1. hero: haze simulator on canvas ---------- */
+function hero(data) {
+  const E = data.results.exceedance;
+  const worst = Math.max(...data.calendar[Object.keys(data.calendar)[0]].map((d) => d[1] || 0));
+  const presets = { summer: E.nonheating_mean, winter: E.heating_mean, worst: Math.round(worst) };
+  const canvas = $("#haze"), ctx = canvas.getContext("2d");
+  const range = $("#sim-range"); range.max = Math.max(200, presets.worst);
+  let target = E.heating_mean, cur = target, mx = 0, W = 0, H = 0, dpr = 1, running = true, t = 0;
+
+  // deterministic pseudo-random so the mountains look the same on every visit
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ridge = (n, rough, base) => { const pts = []; let y = base; for (let i = 0; i <= n; i++) { y += (rnd() - 0.5) * rough; y = Math.max(base - rough * 2.6, Math.min(base + rough, y)); pts.push(y); } return pts; };
+  const far = ridge(48, 0.09, 0.43), mid = ridge(40, 0.06, 0.6), near = ridge(30, 0.035, 0.73);
+  const buildings = Array.from({ length: 70 }, () => ({ w: 0.008 + rnd() * 0.02, h: 0.03 + rnd() * rnd() * 0.16 }));
+  const windows = Array.from({ length: 260 }, () => ({ x: rnd(), y: rnd(), p: rnd() * 6.28 }));
+  const parts = Array.from({ length: 700 }, () => ({ x: rnd(), y: rnd(), s: 0.5 + rnd() * 1.9, v: 0.15 + rnd() * 0.6, a: 0.12 + rnd() * 0.5, w: rnd() * 6.28 }));
+  const stars = Array.from({ length: 120 }, () => ({ x: rnd(), y: rnd() * 0.35, a: rnd() }));
+
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function drawRidge(pts, color, shift, snow) {
+    const step = (W + 80) / (pts.length - 1);
+    ctx.beginPath(); ctx.moveTo(-40 + shift, H);
+    const off = 0; // on phones the text is tall: move the mountains down so they stay visible
+    pts.forEach((y, i) => ctx.lineTo(-40 + i * step + shift, (y + off) * H));
+    ctx.lineTo(W + 40 + shift, H); ctx.closePath();
+    if (snow) {
+      const top = (Math.min(...pts) + off) * H;
+      const g = ctx.createLinearGradient(0, top, 0, top + H * 0.12);
+      g.addColorStop(0, "#f4f7fb"); g.addColorStop(0.45, "#c9d6e6"); g.addColorStop(1, color);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = color;
+    ctx.fill();
+  }
+  function frame() {
+    cur += (target - cur) * 0.06;
+    const k = Math.min(1, cur / 150);            // 0 clean ... 1 extreme
+    t += 0.016;
+    // sky: clear dusk -> brown smog
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, rgb(mix([10, 26, 56], [38, 34, 40], k)));
+    g.addColorStop(0.55, rgb(mix([58, 103, 160], [110, 90, 78], k)));
+    g.addColorStop(0.8, rgb(mix([242, 176, 120], [150, 116, 86], k)));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    stars.forEach((s) => { ctx.fillStyle = `rgba(255,255,255,${(1 - k * 2.2) * s.a * 0.8})`; ctx.fillRect(s.x * W, s.y * H, 1.3, 1.3); });
+    // sun behind the ridge, dimmed by smog
+    const sx = W * 0.7 + mx * 10, sy = H * 0.42;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, H * 0.35);
+    sg.addColorStop(0, `rgba(255,236,190,${0.95 - k * 0.6})`); sg.addColorStop(0.12, `rgba(255,200,130,${0.6 - k * 0.35})`); sg.addColorStop(1, "rgba(255,180,100,0)");
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+    // mountains with atmospheric haze between the layers: the farther, the faster they disappear
+    const haze = mix([186, 160, 132], [150, 118, 90], k);
+    drawRidge(far, "#5d7391", mx * -8, true);
+    ctx.fillStyle = rgb(haze, Math.min(0.97, 0.12 + k * 1.15)); ctx.fillRect(0, 0, W, H);
+    drawRidge(mid, "#3b4f69", mx * -16, false);
+    ctx.fillStyle = rgb(haze, Math.min(0.9, 0.08 + k * 0.85)); ctx.fillRect(0, 0, W, H);
+    drawRidge(near, "#24344a", mx * -26, false);
+    // city skyline with twinkling windows
+    let x = -20 + mx * -34;
+    const ground = H * (W < 700 ? 0.93 : 0.86);
+    ctx.fillStyle = "#0d1626";
+    buildings.forEach((b) => { const bw = b.w * W, bh = b.h * H; ctx.fillRect(x, ground - bh, bw - 2, bh + H); x += bw; if (x > W + 40) x = -20; });
+    windows.forEach((w) => {
+      const a = 0.35 + 0.35 * Math.sin(t * 1.2 + w.p);
+      ctx.fillStyle = `rgba(255,205,120,${a * (1 - k * 0.5)})`;
+      ctx.fillRect(w.x * W, ground - w.y * H * 0.12, 2, 2);
+    });
+    ctx.fillStyle = "#070c16"; ctx.fillRect(0, ground, W, H - ground);
+    // low smog blanket over the city
+    const bl = ctx.createLinearGradient(0, H * 0.5, 0, H);
+    bl.addColorStop(0, rgb(haze, 0)); bl.addColorStop(1, rgb(haze, 0.15 + k * 0.6));
+    ctx.fillStyle = bl; ctx.fillRect(0, 0, W, H);
+    // PM2.5 particles: their number follows the level
+    const n = Math.round(30 + k * 640);
+    for (let i = 0; i < n; i++) {
+      const p = parts[i];
+      if (!reduced) { p.x -= p.v * 0.0006; if (p.x < -0.02) p.x = 1.02; }
+      const y = p.y * H + Math.sin(t * 0.8 + p.w) * 6;
+      ctx.fillStyle = `rgba(255,240,220,${p.a * (0.4 + k * 0.6)})`;
+      ctx.beginPath(); ctx.arc(p.x * W, y, p.s, 0, 6.283); ctx.fill();
+    }
+    if (running && !reduced) requestAnimationFrame(frame);
+  }
+  function setLevel(v, source) {
+    target = v; range.value = Math.round(v);
+    countUp($("#sim-value"), v, { decimals: v % 1 ? 1 : 0, suffix: "", duration: reduced ? 0 : 700 });
+    setTimeout(() => { $("#sim-value").innerHTML = `${v % 1 ? v.toFixed(1) : Math.round(v)}<small>µg/m³</small>`; }, reduced ? 0 : 720);
+    setChip($("#sim-band"), v);
+    $("#sim-cigs").textContent = `≈ ${(v / 22).toFixed(1)} cigarettes / day`;
+    document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === source));
+    if (reduced) frame();
+  }
+  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => setLevel(presets[b.dataset.preset], b.dataset.preset)));
+  range.addEventListener("input", () => setLevel(+range.value, null));
+  window.addEventListener("mousemove", (e) => { mx = e.clientX / window.innerWidth - 0.5; });
+  window.addEventListener("resize", resize);
+  new IntersectionObserver((es) => { const vis = es[0].isIntersecting; if (vis && !running) { running = true; requestAnimationFrame(frame); } running = vis; }).observe(canvas);
+  resize(); setLevel(presets.winter, "winter"); requestAnimationFrame(frame);
+  const D = data.results.data;
+  $("#hero-lead").innerHTML = `We cleaned <b>${D.n_rows_clean.toLocaleString("en")}</b> hourly PM2.5 readings from <b>${D.n_stations_used}</b> stations (${D.period_start.slice(0, 4)}-${D.period_end.slice(0, 4)}) to find out when, where and why the city disappears into smog. Try the slider.`;
+}
+
+/* ---------- 2. KPI counters ---------- */
+function kpis(R) {
+  const E = R.exceedance, H = R.hours, M = R.model;
+  const items = [
+    [E.share_days_above_who_daily_heating * 100, 0, "%", "of heating-season days above the WHO 24-hour guideline", "#ef4444"],
+    [E.heating_mean, 1, "", `µg/m³ average in winter, against ${E.nonheating_mean} in summer`, "#fb923c"],
+    [E.annual_mean_by_year["2025"] / E.who_annual, 1, "×", "the WHO annual guideline, even in the best-covered years", "#facc15"],
+    [M.skill * 100, 0, "%", `smaller forecast error than "tomorrow = today"`, "#60a5fa"],
+  ];
+  const box = $("#kpis");
+  box.innerHTML = items.map(([, , , t, c], i) => `<div class="card kpi reveal d${i}"><div class="bar" style="background:${c};color:${c}"></div><div class="n" data-i="${i}">0</div><div class="t">${t}</div></div>`).join("");
+  whenVisible(box, () => items.forEach(([v, d, s], i) => countUp(box.querySelector(`[data-i="${i}"]`), v, { decimals: d, suffix: s })), "0px");
+}
+
+/* ---------- 3. a year in one breath (polar) ---------- */
+function yearChart(data) {
+  const m = data.months_ref;
+  const worst = m.reduce((a, b) => (b.mean > a.mean ? b : a)), best = m.reduce((a, b) => (b.mean < a.mean ? b : a));
+  $("#year-note-title").textContent = `${MONTHS[worst.month - 1]} is ${(worst.mean / best.mean).toFixed(1)}× dirtier than ${MONTHS[best.month - 1]}`;
+  $("#year-note").textContent = `In ${MONTHS[worst.month - 1]} the average day reaches ${worst.mean} µg/m³ and ${Math.round(worst.share_above * 100)}% of days break the WHO guideline; in ${MONTHS[best.month - 1]} it is ${best.mean} µg/m³. The heating season (October-March) is when the city disappears.`;
+  whenVisible($("#chart-year"), () => {
+    const c = chart($("#chart-year"));
+    c.setOption({
+      tooltip: { ...tooltip, formatter: (p) => `${MONTHS[p.dataIndex]}<br><b>${p.value} µg/m³</b>` },
+      angleAxis: { type: "category", data: MONTHS, startAngle: 90, axisLine: { lineStyle: { color: "rgba(255,255,255,.15)" } }, axisLabel: { color: "#c9d2e1", fontFamily: FONT }, axisTick: { show: false } },
+      radiusAxis: { max: Math.ceil(worst.mean / 10) * 10, axisLabel: { color: "#6b7890", fontSize: 10 }, axisLine: { show: false }, splitLine: { lineStyle: { color: "rgba(255,255,255,.06)" } } },
+      polar: { radius: ["12%", "82%"] },
+      series: [
+        { type: "bar", coordinateSystem: "polar", roundCap: true, barWidth: "62%",
+          data: m.map((d) => ({ value: d.mean, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: colorOf(d.mean) }, { offset: 1, color: colorOf(d.mean) + "66" }]), shadowBlur: 18, shadowColor: colorOf(d.mean) } })),
+          animationDelay: (i) => i * 90, animationDuration: 1200, animationEasing: "cubicOut" },
+        { type: "line", coordinateSystem: "polar", data: [...m.map(() => WHO), WHO], symbol: "none", lineStyle: { color: "#fff", type: "dashed", width: 1.4 }, silent: true, z: 5 },
+      ],
+    });
+  });
+}
+
+/* ---------- 4. calendar ---------- */
+function calendarChart(data) {
+  const sel = $("#cal-series"), yearsBox = $("#cal-years");
+  Object.keys(data.calendar).forEach((k) => sel.add(new Option(k, k)));
+  let c;
+  const pieces = [{ max: 15, color: "#34d399", label: "≤ 15 WHO" }, { min: 15, max: 35, color: "#facc15", label: "15-35" }, { min: 35, max: 55, color: "#fb923c", label: "35-55" }, { min: 55, max: 150, color: "#ef4444", label: "55-150" }, { min: 150, color: "#c084fc", label: "> 150" }];
+  function draw(year) {
+    const rows = data.calendar[sel.value].filter((d) => d[0].startsWith(String(year)) && d[1] != null);
+    const above = rows.filter((d) => d[1] > WHO).length;
+    $("#cal-note").textContent = `${year}: ${rows.length} days with data, ${Math.round((above / Math.max(rows.length, 1)) * 100)}% of them above the WHO 24-hour guideline. ${sel.value.startsWith("Reference") ? "One station: the AirNow reference monitor." : "Mean of station daily means, at least 3 stations per day."}`;
+    yearsBox.querySelectorAll(".btn").forEach((b) => b.classList.toggle("on", +b.dataset.y === year));
+    c.setOption({
+      tooltip: { ...tooltip, formatter: (p) => `${p.value[0]}<br><b>${p.value[1]} µg/m³</b>` },
+      visualMap: { type: "piecewise", pieces, orient: "horizontal", left: "center", bottom: 0, textStyle: { color: "#9aa7bd", fontFamily: FONT }, itemWidth: 14, itemHeight: 10 },
+      calendar: { range: String(year), top: 30, left: 36, right: 10, cellSize: ["auto", 17], splitLine: { lineStyle: { color: "rgba(255,255,255,.18)", width: 1 } },
+        itemStyle: { color: "rgba(255,255,255,.035)", borderColor: "#060a13", borderWidth: 2 }, yearLabel: { show: false },
+        dayLabel: { color: "#6b7890", fontFamily: FONT, firstDay: 1, nameMap: ["S", "M", "T", "W", "T", "F", "S"] }, monthLabel: { color: "#9aa7bd", fontFamily: FONT } },
+      series: [{ type: "heatmap", coordinateSystem: "calendar", data: rows, animationDuration: 800 }],
+    }, true);
+  }
+  function years() {
+    const ys = [...new Set(data.calendar[sel.value].map((d) => +d[0].slice(0, 4)))];
+    yearsBox.innerHTML = ys.map((y) => `<button class="btn" data-y="${y}">${y}</button>`).join("");
+    yearsBox.querySelectorAll(".btn").forEach((b) => b.addEventListener("click", () => draw(+b.dataset.y)));
+    draw(ys.includes(2025) ? 2025 : ys[ys.length - 1]);
+  }
+  whenVisible($("#chart-cal"), () => { c = chart($("#chart-cal")); sel.addEventListener("change", years); years(); });
+}
+
+/* ---------- 5. 3D map ---------- */
+function mapSection(data) {
+  const months = data.monthly.months;
+  const slider = $("#map-month"); slider.max = months.length - 1;
+  slider.value = Math.max(0, months.indexOf("2025-01"));
+  const hourSel = $("#map-hour");
+  for (let h = 0; h < 24; h++) hourSel.add(new Option(`${String(h).padStart(2, "0")}:00`, h));
+  const st = Object.fromEntries(data.stations.map((s) => [s.id, s]));
+  function polygon(lon, lat, r = 230) {
+    const dx = r / (111320 * Math.cos((lat * Math.PI) / 180)), dy = r / 110540, ring = [];
+    for (let i = 0; i <= 18; i++) { const a = (i / 18) * 2 * Math.PI; ring.push([lon + dx * Math.cos(a), lat + dy * Math.sin(a)]); }
+    return [ring];
+  }
+  function features() {
+    const month = months[+slider.value], hi = +hourSel.value + 1;
+    const fs = [];
+    for (const [sid, byMonth] of Object.entries(data.monthly.values)) {
+      const v = byMonth[month] && byMonth[month][hi];
+      if (v == null || !st[sid]) continue;
+      fs.push({ type: "Feature", geometry: { type: "Polygon", coordinates: polygon(st[sid].lon, st[sid].lat) },
+        properties: { v, h: Math.min(v, 220) * 32, color: colorOf(v), name: st[sid].name, provider: st[sid].provider, band: band(v)[1] } });
+    }
+    $("#map-label").textContent = new Date(month + "-01").toLocaleString("en", { month: "long", year: "numeric" });
+    $("#map-count").textContent = `${fs.length} stations · ${hourSel.value === "-1" ? "all day" : hourSel.options[hourSel.selectedIndex].text}`;
+    return { type: "FeatureCollection", features: fs };
+  }
+  whenVisible($("#map"), () => {
+    if (!window.maplibregl) { $("#map").innerHTML = "<p class='muted' style='padding:20px'>The map library could not be loaded.</p>"; return; }
+    const map = new maplibregl.Map({
+      container: "map", style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      center: [76.92, 43.245], zoom: 10.7, pitch: 58, bearing: -18, attributionControl: { compact: true }, cooperativeGestures: true,
+    });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    map.on("load", () => {
+      map.addSource("st", { type: "geojson", data: features() });
+      map.addLayer({ id: "cols", type: "fill-extrusion", source: "st", paint: {
+        "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.88, "fill-extrusion-height-transition": { duration: 700 } } });
+      const update = () => map.getSource("st").setData(features());
+      slider.addEventListener("input", update); hourSel.addEventListener("change", update);
+      let timer = null;
+      $("#map-play").addEventListener("click", () => {
+        if (timer) { clearInterval(timer); timer = null; $("#map-play").textContent = "▶ Play"; return; }
+        $("#map-play").textContent = "❚❚ Pause";
+        timer = setInterval(() => { slider.value = (+slider.value + 1) % months.length; update(); }, 1100);
+      });
+      $("#map-3d").addEventListener("click", (e) => {
+        const on = e.target.classList.toggle("on");
+        map.easeTo({ pitch: on ? 58 : 0, bearing: on ? -18 : 0, duration: 1200 });
+      });
+      map.on("click", "cols", (e) => {
+        const p = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat)
+          .setHTML(`<b>${p.name}</b><br>${p.provider}<br><span style="color:${p.color}">●</span> ${(+p.v).toFixed(1)} µg/m³ · ${p.band}`).addTo(map);
+      });
+      map.on("mouseenter", "cols", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "cols", () => (map.getCanvas().style.cursor = ""));
+      if (!reduced) map.easeTo({ bearing: 12, duration: 6000 });
+    });
+  }, "200px");
+}
+
+/* ---------- 6. best hours ---------- */
+function hoursSection(data) {
+  const sel = $("#hours-station");
+  const ids = Object.keys(data.profiles).filter((id) => data.stations.find((s) => s.id === id));
+  const name = (id) => { const s = data.stations.find((x) => x.id === id); return `${s.name} (${s.provider})`; };
+  ids.sort((a, b) => (a === "8876" ? -1 : b === "8876" ? 1 : name(a).localeCompare(name(b))));
+  ids.forEach((id) => sel.add(new Option(name(id), id)));
+  let season = "heating", c;
+  const fmt = (h) => `${String(h).padStart(2, "0")}:00`;
+  function draw() {
+    const prof = (data.profiles[sel.value] || {})[season];
+    const chips = $("#hours-chips");
+    if (!prof || prof.every((v) => v == null)) {
+      chips.innerHTML = `<span class="chip">No data for this station in this season. Try the other season.</span>`;
+      c.clear(); return;
+    }
+    const valid = prof.map((v, h) => [h, v]).filter((d) => d[1] != null).sort((a, b) => a[1] - b[1]);
+    chips.innerHTML = `<span class="chip" style="color:#34d399"><span class="dot"></span><span style="color:var(--text)">Cleanest ${valid.slice(0, 3).map((d) => fmt(d[0])).join(", ")}</span></span>`
+      + `<span class="chip" style="color:#ef4444"><span class="dot"></span><span style="color:var(--text)">Worst ${valid.slice(-3).reverse().map((d) => fmt(d[0])).join(", ")}</span></span>`;
+    c.setOption({
+      grid: { left: 44, right: 10, top: 20, bottom: 36 }, tooltip: { ...tooltip, trigger: "axis", valueFormatter: (v) => (v == null ? "no data" : `${v} µg/m³`) },
+      xAxis: { type: "category", data: prof.map((_, h) => fmt(h)), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 2 } },
+      yAxis: { type: "value", name: "µg/m³", nameTextStyle: { color: "#6b7890" }, ...axisStyle },
+      series: [{ type: "bar", data: prof.map((v) => ({ value: v, itemStyle: { color: v == null ? "transparent" : colorOf(v), borderRadius: [6, 6, 0, 0] } })),
+        markLine: { silent: true, symbol: "none", data: [{ yAxis: WHO }], lineStyle: { color: "#fff", type: "dashed" }, label: { color: "#fff", formatter: "WHO 15" } },
+        animationDelay: (i) => i * 25 }],
+    });
+  }
+  document.querySelectorAll("[data-season]").forEach((b) => b.addEventListener("click", () => {
+    season = b.dataset.season; document.querySelectorAll("[data-season]").forEach((x) => x.classList.toggle("on", x === b)); draw();
+  }));
+  whenVisible($("#chart-hours"), () => { c = chart($("#chart-hours")); sel.addEventListener("change", draw); draw(); });
+}
+
+/* ---------- 7. why ---------- */
+function whySection(data) {
+  const top = data.shap.slice(0, 10).reverse();
+  whenVisible($("#chart-shap"), () => {
+    chart($("#chart-shap")).setOption({
+      grid: { left: 10, right: 30, top: 10, bottom: 30, containLabel: true }, tooltip: { ...tooltip, valueFormatter: (v) => `${v} µg/m³` },
+      xAxis: { type: "value", name: "average effect on the forecast, µg/m³", nameLocation: "middle", nameGap: 26, nameTextStyle: { color: "#6b7890" }, ...axisStyle },
+      yAxis: { type: "category", data: top.map((d) => d.label), ...axisStyle, axisLabel: { color: "#c9d2e1", fontFamily: FONT } },
+      series: [{ type: "bar", data: top.map((d) => d.value), barWidth: "58%",
+        itemStyle: { borderRadius: [0, 8, 8, 0], color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: "#7c2d12" }, { offset: 1, color: "#f5a524" }]), shadowBlur: 14, shadowColor: "rgba(245,165,36,.35)" },
+        animationDelay: (i) => (9 - i) * 80, animationDuration: 1100 }],
+    });
+  });
+  const W = data.results.weather;
+  const ic = {
+    sticky: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
+    cold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>',
+    snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1L19.1 4.9"/></svg>',
+  };
+  $("#why-cards").innerHTML = [
+    [ic.sticky, "Smog is sticky", "Today's level and the last week's average matter most: a smoggy day is usually followed by another. That is why \"tomorrow = today\" is a strong baseline."],
+    [ic.cold, "Cold means smog", `Colder days are dirtier (Spearman ρ = ${W.spearman_all_days["Temperature (°C)"]} over the year, ${W.spearman_heating["Temperature (°C)"]} in winter): more heating, and cold air near the ground traps the smoke.`],
+    [ic.snow, "Snow and rain wash it out", `In the heating season precipitation goes with cleaner air (ρ = ${W.spearman_heating["Precipitation (mm/day)"]}). Correlation is not causation: weather and heating change together.`],
+  ].map(([i, h, p], k) => `<div class="card reveal d${k}"><div class="icon">${i}</div><h3>${h}</h3><p class="muted">${p}</p></div>`).join("");
+}
+
+/* ---------- 8. cigarettes ---------- */
+function feelSection(data) {
+  const E = data.results.exceedance;
+  const worst = Math.max(...data.calendar[Object.keys(data.calendar)[0]].map((d) => d[1] || 0));
+  const presets = { summer: E.nonheating_mean, winter: E.heating_mean, worst: Math.round(worst) };
+  const range = $("#feel-range"), box = $("#cigs");
+  range.max = Math.max(220, presets.worst);
+  box.innerHTML = Array.from({ length: 20 }, () => '<div class="cig"><div class="part"></div></div>').join("");
+  function set(v, key) {
+    const n = v / 22;
+    range.value = v; $("#feel-v").textContent = v % 1 ? v.toFixed(1) : v;
+    $("#feel-n").textContent = n.toFixed(1);
+    $("#feel-season").textContent = `${band(v)[1]} · ≈ ${Math.round(n * 182)} cigarettes over a 182-day heating season`;
+    [...box.children].forEach((el, i) => {
+      el.classList.toggle("lit", i + 1 <= Math.floor(n));
+      el.querySelector(".part").style.width = i === Math.floor(n) ? `${(n % 1) * 100}%` : "0";
+    });
+    document.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === key));
+  }
+  document.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => set(presets[b.dataset.v], b.dataset.v)));
+  range.addEventListener("input", () => set(+range.value, null));
+  set(presets.winter, "winter");
+}
+
+/* ---------- 9. forecast in the browser ---------- */
+async function liveWeather() {
+  // Open-Meteo forecast (free, no key); times in UTC are grouped into Almaty dates (UTC+5)
+  const vars = ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "precipitation", "surface_pressure"];
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=43.238&longitude=76.945&hourly=${vars.join(",")}&timezone=GMT&wind_speed_unit=ms&past_days=1&forecast_days=3`;
+  const r = await fetch(url); if (!r.ok) throw new Error("weather");
+  const j = (await r.json()).hourly, days = {};
+  j.time.forEach((t, i) => {
+    const d = new Date(new Date(t + "Z").getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+    const a = (days[d] ||= { n: 0, t: 0, rh: 0, ws: 0, s: 0, c: 0, p: 0, pr: 0 });
+    const rad = (j.wind_direction_10m[i] * Math.PI) / 180;
+    a.n++; a.t += j.temperature_2m[i]; a.rh += j.relative_humidity_2m[i]; a.ws += j.wind_speed_10m[i];
+    a.s += Math.sin(rad); a.c += Math.cos(rad); a.p += j.precipitation[i]; a.pr += j.surface_pressure[i];
+  });
+  const daily = (d) => { const a = days[d]; return a && a.n >= 20 ? { w_temp_c: a.t / a.n, w_rh: a.rh / a.n, w_wind_ms: a.ws / a.n, w_wind_sin: a.s / a.n, w_wind_cos: a.c / a.n, w_precip_mm: a.p, w_pressure_hpa: a.pr / a.n } : null; };
+  const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 29 * 3600e3).toISOString().slice(0, 10);
+  const wt = daily(today), wn = daily(tomorrow);
+  if (!wt || !wn) throw new Error("incomplete");
+  return { today, tomorrow, wt, wn };
+}
+function forecastSection(data) {
+  const M = data.results.model, model = data.model, range = $("#fc-range");
+  const month = new Date().getMonth() + 1, heating = [10, 11, 12, 1, 2, 3].includes(month);
+  let weather = null, gauge;
+  const typical = data.weather_typical[heating ? "heating" : "non-heating"];
+  function row(p) {
+    const wt = weather ? weather.wt : typical, wn = weather ? weather.wn : typical, r = {};
+    Object.assign(r, { pm25_lag0: p, pm25_lag1: p, pm25_lag2: p, pm25_roll7: p, month_sin: Math.sin((2 * Math.PI * month) / 12), month_cos: Math.cos((2 * Math.PI * month) / 12), is_heating: heating ? 1 : 0 });
+    for (const [k, v] of Object.entries(wt)) r[k] = v;
+    for (const [k, v] of Object.entries(wn)) r["next_" + k] = v;
+    return r;
+  }
+  function update() {
+    const p = +range.value; $("#fc-today").textContent = p;
+    const y = Math.max(0, predict(model, row(p)));
+    gauge && gauge.setOption({ series: [{ data: [{ value: Math.round(y) }], detail: { color: colorOf(y) }, progress: { itemStyle: { color: colorOf(y), shadowBlur: 18, shadowColor: colorOf(y) } } }] });
+  }
+  whenVisible($("#chart-gauge"), () => {
+    gauge = chart($("#chart-gauge"));
+    gauge.setOption({ series: [{ type: "gauge", min: 0, max: 150, startAngle: 210, endAngle: -30, radius: "92%", center: ["50%", "58%"],
+      axisLine: { lineStyle: { width: 16, color: [[0.1, "#34d399"], [0.233, "#facc15"], [0.367, "#fb923c"], [1, "#ef4444"]].map(([a, c]) => [a, c + "33"]) } },
+      progress: { show: true, width: 16, roundCap: true }, pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+      axisLabel: { color: "#6b7890", distance: 22, fontSize: 11 }, anchor: { show: false },
+      title: { offsetCenter: [0, "34%"], color: "#9aa7bd", fontFamily: FONT, fontSize: 13 },
+      detail: { valueAnimation: true, offsetCenter: [0, "-2%"], fontSize: 52, fontFamily: "Space Grotesk", fontWeight: 700, formatter: "{value}" },
+      data: [{ value: 0, name: "µg/m³ tomorrow" }] }] });
+    update();
+  });
+  range.addEventListener("input", update);
+  liveWeather().then((w) => {
+    weather = w;
+    $("#fc-banner").textContent = `Live weather forecast loaded (Open-Meteo) for ${w.tomorrow}. Live PM2.5 needs an OpenAQ key, so choose today's level with the slider.`;
+    $("#fc-weather").textContent = `Tomorrow in Almaty: ${w.wn.w_temp_c.toFixed(1)} °C, wind ${w.wn.w_wind_ms.toFixed(1)} m/s, precipitation ${w.wn.w_precip_mm.toFixed(1)} mm.`;
+    update();
+  }).catch(() => {
+    $("#fc-banner").textContent = "Live weather is not available right now, so typical weather for the season is used. This is a scenario, not a live forecast.";
+    $("#fc-weather").textContent = "";
+  });
+  $("#fc-banner").textContent = "Loading the live weather forecast...";
+
+  const P = data.predictions;
+  whenVisible($("#chart-replay"), () => {
+    chart($("#chart-replay")).setOption({
+      grid: { left: 40, right: 10, top: 30, bottom: 60 }, tooltip: { ...tooltip, trigger: "axis", valueFormatter: (v) => `${v} µg/m³` },
+      legend: { textStyle: { color: "#c9d2e1", fontFamily: FONT }, top: 0, itemWidth: 14 },
+      xAxis: { type: "category", data: P.map((d) => d.date), ...axisStyle }, yAxis: { type: "value", ...axisStyle },
+      dataZoom: [{ type: "inside", start: 0, end: 35 }, { type: "slider", start: 0, end: 35, height: 18, bottom: 8, borderColor: "transparent", backgroundColor: "rgba(255,255,255,.04)", fillerColor: "rgba(245,165,36,.2)", textStyle: { color: "#6b7890" } }],
+      series: [
+        { name: "actual", type: "line", data: P.map((d) => d.actual), symbol: "none", lineStyle: { color: "#e9eef6", width: 1.6 } },
+        { name: "model", type: "line", data: P.map((d) => d.model), symbol: "none", lineStyle: { color: "#f5a524", width: 2 }, areaStyle: { color: "rgba(245,165,36,.08)" } },
+        { name: "tomorrow = today", type: "line", data: P.map((d) => d.persistence), symbol: "none", lineStyle: { color: "#6b7890", width: 1, type: "dashed" } },
+      ],
+    });
+  });
+  $("#fc-stats").innerHTML = [
+    [`${M.model_mae}`, `µg/m³ average error (vs ${M.baseline_mae} for "tomorrow = today")`],
+    [`${Math.round(M.skill * 100)}%`, "smaller error than the naive rule"],
+    [`${Math.round(M.exceedance_accuracy_model * 100)}%`, "of days correctly called above / below 15 µg/m³"],
+  ].map(([n, t]) => `<div class="card"><div class="n">${n}</div><div class="muted" style="font-size:.85rem">${t}</div></div>`).join("");
+}
+
+/* ---------- 10. methodology ---------- */
+function method(R) {
+  const D = R.data, C = R.cleaning, M = R.model;
+  $("#method-text").innerHTML = `
+    <h3>Data</h3><p>${D.n_rows_raw.toLocaleString("en")} hourly PM2.5 readings from ${D.n_stations_raw} stations (OpenAQ, via the Kaggle dataset <i>fichka/almaty-air-quality-history</i>, MIT licence), ${D.period_start} to ${D.period_end}, converted from UTC to Almaty time. Weather: Open-Meteo.</p>
+    <h3>Cleaning</h3><p>Removed: empty values (${C["1. missing"].toLocaleString("en")}), stuck sensors repeating one value for 12+ hours (${C["3. flatline"].toLocaleString("en")}), zero readings (${C["4. zero/negative"].toLocaleString("en")}) and values above 500 µg/m³ (${C["5. too high"].toLocaleString("en")}). ${D.n_rows_clean.toLocaleString("en")} readings remain. A station-day needs 18+ hours; the city average needs 3+ stations.</p>
+    <h3>Forecast model</h3><p>Gradient boosting (scikit-learn) for the AirNow reference monitor: trained on 2020-2024, tested once on ${M.n_test_days} days of 2025 (average error ${M.model_mae} µg/m³ vs ${M.baseline_mae} for "tomorrow = today"). The browser runs the exported trees; a test checks they predict exactly like scikit-learn.</p>
+    <h3>Limitations</h3><ul><li>Before April 2024 there is only one station; 2021-2022 have large gaps.</li><li>The sensor networks are not calibrated against each other and disagree on the exact hour of the daily peak.</li><li>The model was trained with archived weather; with a real forecast it is a little less accurate.</li><li>Historical data only; not medical advice.</li></ul>
+    <h3>Guidelines & sources</h3><p>WHO global air quality guidelines (2021): PM2.5 24-hour mean 15 µg/m³, annual mean 5 µg/m³. Cigarette rule: Berkeley Earth. Base map © OpenStreetMap contributors © CARTO.</p>
+    <h3>Team & tools</h3><p>SDS 311 group. Code, notebook and data pipeline: <a href="https://github.com/bakytbekasyl78-ux/almaty-pm25" target="_blank" rel="noopener">GitHub</a>. Built with the help of Claude (Anthropic) as a coding assistant.</p>`;
+}
+
+/* ---------- reveal + nav ---------- */
+function chrome() {
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  const links = [...document.querySelectorAll(".nav a.l")];
+  const sec = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) links.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${e.target.id}`));
+  }), { rootMargin: "-45% 0px -50% 0px" });
+  document.querySelectorAll("section.block").forEach((s) => sec.observe(s));
+}
+
+loadAll().then((data) => {
+  hero(data); kpis(data.results); yearChart(data); calendarChart(data); mapSection(data);
+  hoursSection(data); whySection(data); feelSection(data); forecastSection(data); method(data.results);
+  chrome();
+}).catch((err) => { console.error(err); document.body.insertAdjacentHTML("afterbegin", `<p style="padding:20px;color:#fca5a5">Could not load the data (${err}).</p>`); });
