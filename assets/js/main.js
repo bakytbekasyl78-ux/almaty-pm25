@@ -232,45 +232,110 @@ function calendarChart(data) {
   whenVisible($("#chart-cal"), () => { c = chart($("#chart-cal")); sel.addEventListener("change", years); years(); });
 }
 
-/* ---------- 5. 3D map ---------- */
+/* ---------- 5. smog surface map ---------- */
+// Continuous colour for the surface: same stops as the CSS legend (0-15 green, 35 yellow, 55 orange, 100 red, 150 purple).
+const SURF_STOPS = [[0, [52, 211, 153]], [15, [52, 211, 153]], [35, [250, 204, 21]], [55, [251, 146, 60]], [100, [239, 68, 68]], [150, [192, 132, 252]]];
+function rgbOf(v) {
+  if (v >= 150) return SURF_STOPS[SURF_STOPS.length - 1][1];
+  for (let i = 1; i < SURF_STOPS.length; i++) {
+    const [b, cb] = SURF_STOPS[i];
+    if (v <= b) { const [a, ca] = SURF_STOPS[i - 1]; const k = (v - a) / (b - a || 1); return ca.map((c, j) => c + (cb[j] - c) * k); }
+  }
+}
+const BBOX = { w: 76.72, e: 77.12, s: 43.14, n: 43.40 }; // Almaty city area
+const KM_LAT = 110.54, KM_LON = 111.32 * Math.cos((43.25 * Math.PI) / 180);
+// Inverse-distance weighting: the estimate at a point is a weighted mean of station values, weight 1/d².
+function idw(pts, lon, lat) {
+  let num = 0, den = 0, dmin = Infinity;
+  for (const p of pts) {
+    const dx = (lon - p.lon) * KM_LON, dy = (lat - p.lat) * KM_LAT, d2 = dx * dx + dy * dy;
+    if (d2 < 1e-6) return { v: p.v, d: 0 };
+    const w = 1 / d2; num += w * p.v; den += w; if (d2 < dmin) dmin = d2;
+  }
+  return { v: num / den, d: Math.sqrt(dmin) };
+}
+function surfaceImage(pts, W = 200, H = 160) {
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const lat = BBOX.n - ((y + 0.5) / H) * (BBOX.n - BBOX.s);
+    for (let x = 0; x < W; x++) {
+      const lon = BBOX.w + ((x + 0.5) / W) * (BBOX.e - BBOX.w);
+      const { v, d } = idw(pts, lon, lat);
+      // fade out far from any station: the estimate there is a guess
+      const a = d <= 2 ? 1 : d >= 6 ? 0 : 1 - (d - 2) / 4;
+      const c = rgbOf(v), i = (y * W + x) * 4;
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv.toDataURL();
+}
+
 function mapSection(data) {
-  const months = data.monthly.months;
+  const all = data.monthly.months;
+  const stCount = (m) => Object.values(data.monthly.values).filter((bm) => bm[m] && bm[m][0] != null).length;
+  // before April 2024 the dataset has only the AirNow monitor: a single point cannot make a city map
+  const months = all.filter((m) => stCount(m) >= 5);
   const slider = $("#map-month"); slider.max = months.length - 1;
   slider.value = Math.max(0, months.indexOf("2025-01"));
   const hourSel = $("#map-hour");
   for (let h = 0; h < 24; h++) hourSel.add(new Option(`${String(h).padStart(2, "0")}:00`, h));
   const st = Object.fromEntries(data.stations.map((s) => [s.id, s]));
-  function polygon(lon, lat, r = 230) {
-    const dx = r / (111320 * Math.cos((lat * Math.PI) / 180)), dy = r / 110540, ring = [];
-    for (let i = 0; i <= 18; i++) { const a = (i / 18) * 2 * Math.PI; ring.push([lon + dx * Math.cos(a), lat + dy * Math.sin(a)]); }
-    return [ring];
-  }
-  function features() {
+  let pts = [];
+  function points() {
     const month = months[+slider.value], hi = +hourSel.value + 1;
-    const fs = [];
+    pts = [];
     for (const [sid, byMonth] of Object.entries(data.monthly.values)) {
       const v = byMonth[month] && byMonth[month][hi];
       if (v == null || !st[sid]) continue;
-      fs.push({ type: "Feature", geometry: { type: "Polygon", coordinates: polygon(st[sid].lon, st[sid].lat) },
-        properties: { v, h: Math.min(v, 220) * 32, color: colorOf(v), name: st[sid].name, provider: st[sid].provider, band: band(v)[1] } });
+      pts.push({ lon: st[sid].lon, lat: st[sid].lat, v, name: st[sid].name, provider: st[sid].provider });
     }
     $("#map-label").textContent = new Date(month + "-01").toLocaleString("en", { month: "long", year: "numeric" });
-    $("#map-count").textContent = `${fs.length} stations · ${hourSel.value === "-1" ? "all day" : hourSel.options[hourSel.selectedIndex].text}`;
-    return { type: "FeatureCollection", features: fs };
+    $("#map-count").textContent = `${pts.length} stations · ${hourSel.value === "-1" ? "all day" : hourSel.options[hourSel.selectedIndex].text}`;
+    return pts;
   }
+  const props = (p) => ({ ...p, color: colorOf(p.v), band: band(p.v)[1], h: Math.min(p.v, 220) * 32 });
+  const geo = () => ({ type: "FeatureCollection", features: pts.map((p) => ({ type: "Feature",
+    geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: props(p) })) });
+  const ring = (lon, lat, r = 230) => {
+    const dx = r / (KM_LON * 1000), dy = r / (KM_LAT * 1000), out = [];
+    for (let i = 0; i <= 16; i++) { const a = (i / 16) * 2 * Math.PI; out.push([lon + dx * Math.cos(a), lat + dy * Math.sin(a)]); }
+    return [out];
+  };
+  const colGeo = () => ({ type: "FeatureCollection", features: pts.map((p) => ({ type: "Feature",
+    geometry: { type: "Polygon", coordinates: ring(p.lon, p.lat) }, properties: props(p) })) });
+  const corners = [[BBOX.w, BBOX.n], [BBOX.e, BBOX.n], [BBOX.e, BBOX.s], [BBOX.w, BBOX.s]];
   whenVisible($("#map"), () => {
     if (!window.maplibregl) { $("#map").innerHTML = "<p class='muted' style='padding:20px'>The map library could not be loaded.</p>"; return; }
     const map = new maplibregl.Map({
       container: "map", style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-      center: [76.92, 43.245], zoom: 10.7, pitch: 58, bearing: -18, attributionControl: { compact: true }, cooperativeGestures: true,
+      center: [76.92, 43.255], zoom: 10.6, pitch: 0, bearing: 0, attributionControl: { compact: true }, cooperativeGestures: true,
     });
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     map.on("load", () => {
-      map.addSource("st", { type: "geojson", data: features() });
-      map.addLayer({ id: "cols", type: "fill-extrusion", source: "st", paint: {
+      points();
+      // put the smog under the labels so street and district names stay readable
+      const firstSymbol = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+      map.addSource("surf", { type: "image", url: surfaceImage(pts), coordinates: corners });
+      map.addLayer({ id: "surf", type: "raster", source: "surf", paint: { "raster-opacity": 0.74, "raster-resampling": "linear", "raster-fade-duration": 0 } }, firstSymbol);
+      map.addSource("st", { type: "geojson", data: geo() });
+      map.addSource("cols", { type: "geojson", data: colGeo() });
+      map.addLayer({ id: "cols", type: "fill-extrusion", source: "cols", layout: { visibility: "none" }, paint: {
         "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": 0,
         "fill-extrusion-opacity": 0.88, "fill-extrusion-height-transition": { duration: 700 } } });
-      const update = () => map.getSource("st").setData(features());
+      map.addLayer({ id: "dots", type: "circle", source: "st", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 14, 7], "circle-color": ["get", "color"],
+        "circle-stroke-color": "#0b1322", "circle-stroke-width": 1.5 } });
+      let mode = "surface";
+      const probe = $("#map-probe"); // hover readout: the estimated value at that point of the city
+      const update = () => {
+        points();
+        map.getSource("surf").updateImage({ url: surfaceImage(pts), coordinates: corners });
+        map.getSource("st").setData(geo());
+        map.getSource("cols").setData(colGeo());
+        $("#map-probe").textContent = "";
+      };
       slider.addEventListener("input", update); hourSel.addEventListener("change", update);
       let timer = null;
       $("#map-play").addEventListener("click", () => {
@@ -278,18 +343,38 @@ function mapSection(data) {
         $("#map-play").textContent = "❚❚ Pause";
         timer = setInterval(() => { slider.value = (+slider.value + 1) % months.length; update(); }, 1100);
       });
-      $("#map-3d").addEventListener("click", (e) => {
-        const on = e.target.classList.toggle("on");
-        map.easeTo({ pitch: on ? 58 : 0, bearing: on ? -18 : 0, duration: 1200 });
+      // two views: a continuous surface over the whole city, or the stations as 3D towers
+      document.querySelectorAll("#map-mode .btn").forEach((b) => b.addEventListener("click", () => {
+        mode = b.dataset.mode;
+        document.querySelectorAll("#map-mode .btn").forEach((x) => x.classList.toggle("on", x === b));
+        const cols = mode === "columns";
+        map.setLayoutProperty("cols", "visibility", cols ? "visible" : "none");
+        map.setLayoutProperty("surf", "visibility", cols ? "none" : "visible");
+        map.setLayoutProperty("dots", "visibility", cols ? "none" : "visible");
+        probe.textContent = "";
+        $("#map-mode-note").textContent = cols ? "Every column is a station: height and colour show the month's average PM2.5."
+          : "Colour between sensors is estimated from the nearest ones; hover anywhere to read it.";
+        map.easeTo({ pitch: cols ? 58 : 0, bearing: cols ? -18 : 0, zoom: cols ? 10.7 : 10.6, duration: 1200 });
+      }));
+      map.on("mousemove", (e) => {
+        if (mode !== "surface") return;
+        const { lng, lat } = e.lngLat;
+        if (!pts.length || lng < BBOX.w || lng > BBOX.e || lat < BBOX.s || lat > BBOX.n) { probe.textContent = ""; return; }
+        const { v, d } = idw(pts, lng, lat);
+        probe.innerHTML = d > 6 ? "Too far from any sensor to estimate"
+          : `<span style="color:${colorOf(v)}">●</span> Here ≈ <b>${v.toFixed(0)}</b> µg/m³ · ${band(v)[1]} · nearest sensor ${d.toFixed(1)} km`;
       });
-      map.on("click", "cols", (e) => {
+      map.on("mouseout", () => (probe.textContent = ""));
+      const popup = (e) => {
         const p = e.features[0].properties;
         new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat)
           .setHTML(`<b>${p.name}</b><br>${p.provider}<br><span style="color:${p.color}">●</span> ${(+p.v).toFixed(1)} µg/m³ · ${p.band}`).addTo(map);
-      });
-      map.on("mouseenter", "cols", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "cols", () => (map.getCanvas().style.cursor = ""));
-      if (!reduced) map.easeTo({ bearing: 12, duration: 6000 });
+      };
+      for (const id of ["dots", "cols"]) {
+        map.on("click", id, popup);
+        map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+      }
     });
   }, "200px");
 }

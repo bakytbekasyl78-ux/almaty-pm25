@@ -99,21 +99,25 @@
       <div class="wrap">
         <div class="head reveal">
           <span class="kicker">Where</span>
-          <h2>A city of towers of smog</h2>
-          <p>Every column is a station; its height and colour show the month's average PM2.5. Press play and watch the heating season roll over Almaty.</p>
+          <h2>A blanket of smog over the city</h2>
+          <p>Two views of the same month: a smog surface that colours every point of Almaty from the nearest sensors (inverse-distance weighting), or every station as a 3D column. Press play and watch the heating season roll over the city.</p>
         </div>
         <div class="controls reveal">
           <button class="btn" id="map-play" aria-label="Play months">▶ Play</button>
           <input id="map-month" type="range" min="0" max="1" value="0" style="flex:1;min-width:160px" aria-label="Month">
           <select id="map-hour" aria-label="Time of day"><option value="-1">All day</option></select>
-          <button class="btn on" id="map-3d">3D</button>
+          <div class="presets" id="map-mode" role="group" aria-label="Map view" style="margin:0">
+            <button class="btn on" data-mode="surface">Smog surface</button>
+            <button class="btn" data-mode="columns">3D columns</button>
+          </div>
         </div>
         <div class="map-wrap reveal">
           <div id="map" role="img" aria-label="Map of stations with PM2.5 columns"></div>
-          <div class="map-overlay"><div class="m" id="map-label">2025-01</div><div class="muted" id="map-count" style="font-size:.85rem"></div></div>
+          <div class="map-overlay"><div class="m" id="map-label">2025-01</div><div class="muted" id="map-count" style="font-size:.85rem"></div><div class="muted" id="map-mode-note" style="font-size:.8rem;max-width:240px;margin-top:4px">Colour between sensors is estimated from the nearest ones; hover anywhere to read it.</div></div>
+          <div class="map-probe" id="map-probe" aria-live="polite"></div>
         </div>
         <div class="legend reveal" style="margin-top:14px"><span>0</span><div class="scale"><i title="WHO 15 µg/m³"></i></div><span>150+ µg/m³ · white tick = WHO 24-h guideline</span></div>
-        <p class="muted reveal" style="font-size:.88rem">Three sensor networks are mixed (AirNow reference monitor, Clarity, AirGradient low-cost sensors); they are not calibrated against each other, so AirGradient columns are typically taller.</p>
+        <p class="muted reveal" style="font-size:.88rem">Three sensor networks are mixed (AirNow reference monitor, Clarity, AirGradient low-cost sensors); they are not calibrated against each other, so AirGradient sensors typically read higher. The surface between sensors is an estimate: it fades out more than ~2 km from the nearest sensor. The map starts in April 2024: before that the dataset contains only one station (the AirNow reference monitor), too few to map the city.</p>
       </div>
     </section>
 

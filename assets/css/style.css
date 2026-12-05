@@ -128,6 +128,9 @@ select option { background: #0b1322; }
   background: rgba(8, 13, 24, 0.72); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .map-overlay .m { font-family: var(--font-head); font-size: 1.6rem; font-weight: 700; }
 .map-wrap { position: relative; }
+.map-probe { position: absolute; left: 16px; bottom: 16px; z-index: 2; padding: 8px 14px; border-radius: 12px; font-size: .88rem;
+  background: rgba(8, 13, 24, 0.78); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; }
+.map-probe:empty { display: none; }
 .maplibregl-popup-content { background: #0b1322 !important; color: var(--text) !important; border-radius: 12px !important; border: 1px solid var(--line); font-family: var(--font-body); }
 .maplibregl-popup-tip { border-top-color: #0b1322 !important; border-bottom-color: #0b1322 !important; }
 
