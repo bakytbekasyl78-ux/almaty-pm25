@@ -21,13 +21,27 @@ body {
   margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body);
   font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
-body::before { /* faint aurora of haze behind everything */
-  content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(40% 30% at 15% 20%, rgba(245, 165, 36, 0.07), transparent 70%),
-    radial-gradient(35% 30% at 85% 60%, rgba(96, 165, 250, 0.06), transparent 70%),
-    radial-gradient(50% 40% at 50% 100%, rgba(239, 68, 68, 0.05), transparent 70%);
+/* ---------- atmosphere behind the content: drifting smog, PM2.5 dust, film grain, a distant ridge ---------- */
+.atmos { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; }
+.atmos i { position: absolute; border-radius: 50%; will-change: transform, opacity; transition: opacity .6s linear; }
+.atmos .b1 { width: 60vw; height: 50vh; left: -12vw; top: 6vh; background: radial-gradient(closest-side, rgba(245, 165, 36, 0.18), transparent);
+  animation: drift1 46s ease-in-out infinite alternate; }
+.atmos .b2 { width: 55vw; height: 55vh; right: -14vw; top: 30vh; background: radial-gradient(closest-side, rgba(96, 165, 250, 0.16), transparent);
+  animation: drift2 58s ease-in-out infinite alternate; }
+.atmos .b3 { width: 70vw; height: 40vh; left: 15vw; bottom: -12vh; background: radial-gradient(closest-side, rgba(239, 120, 68, 0.12), transparent);
+  animation: drift3 64s ease-in-out infinite alternate; }
+.atmos .b4 { width: 40vw; height: 35vh; left: 40vw; top: -10vh; background: radial-gradient(closest-side, rgba(52, 211, 153, 0.05), transparent);
+  animation: drift2 72s ease-in-out infinite alternate-reverse; }
+@keyframes drift1 { to { transform: translate(18vw, 12vh) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(-16vw, -10vh) scale(0.9); } }
+@keyframes drift3 { to { transform: translate(-12vw, -6vh) scale(1.2); } }
+.atmos svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 24vh; }
+#dust { position: fixed; inset: 0; z-index: -1; pointer-events: none; width: 100%; height: 100%; }
+body::after { /* film grain */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.05; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+@media (prefers-reduced-motion: reduce) { .atmos i { animation: none; } }
 a { color: var(--amber); }
 h1, h2, h3 { font-family: var(--font-head); letter-spacing: -0.025em; line-height: 1.08; margin: 0; }
 h2 { font-size: clamp(2rem, 5vw, 3.4rem); }

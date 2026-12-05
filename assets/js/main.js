@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205h";
+import { predict } from "./model.js?v=20261205i";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
@@ -404,8 +404,8 @@ function hoursSection(data) {
       c.clear(); return;
     }
     const valid = prof.map((v, h) => [h, v]).filter((d) => d[1] != null).sort((a, b) => a[1] - b[1]);
-    chips.innerHTML = `<span class="chip" style="color:#34d399"><span class="dot"></span><span style="color:var(--text)">Cleanest ${valid.slice(0, 3).map((d) => fmt(d[0])).join(", ")}</span></span>`
-      + `<span class="chip" style="color:#ef4444"><span class="dot"></span><span style="color:var(--text)">Worst ${valid.slice(-3).reverse().map((d) => fmt(d[0])).join(", ")}</span></span>`;
+    chips.innerHTML = `<span class="chip" style="color:#34d399"><span class="dot"></span><span style="color:var(--text)">Cleanest ${valid.slice(0, 3).map((d) => d[0]).sort((a, b) => a - b).map(fmt).join(", ")}</span></span>`
+      + `<span class="chip" style="color:#ef4444"><span class="dot"></span><span style="color:var(--text)">Worst ${valid.slice(-3).map((d) => d[0]).sort((a, b) => a - b).map(fmt).join(", ")}</span></span>`;
     c.setOption({
       grid: { left: 44, right: 10, top: 20, bottom: 36 }, tooltip: { ...tooltip, trigger: "axis", valueFormatter: (v) => (v == null ? "no data" : `${v} µg/m³`) },
       xAxis: { type: "category", data: prof.map((_, h) => fmt(h)), ...axisStyle, axisLabel: { ...axisStyle.axisLabel, interval: 2 } },
@@ -727,6 +727,41 @@ function chrome() {
   }), { rootMargin: "-45% 0px -50% 0px" });
   document.querySelectorAll("section.block").forEach((s) => sec.observe(s));
 }
+
+/* ---------- background atmosphere: PM2.5 dust drifting behind the content ---------- */
+function atmosphere() {
+  const cv = $("#dust"), ctx = cv.getContext("2d"), atm = $(".atmos");
+  let W = 0, H = 0, dpr = 1, parts = [];
+  const resize = () => {
+    dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(90, (W * H) / 16000));
+    parts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 0.5 + Math.random() * 1.6,
+      vx: 0.04 + Math.random() * 0.12, vy: -0.03 - Math.random() * 0.1, a: 0.08 + Math.random() * 0.22, ph: Math.random() * 6.28,
+      warm: Math.random() < 0.35 }));
+  };
+  const draw = (t) => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      if (!reduced) { p.x += p.vx; p.y += p.vy + Math.sin(t / 2400 + p.ph) * 0.05; }
+      if (p.x > W + 4) p.x = -4; if (p.y < -4) p.y = H + 4;
+      const tw = reduced ? 1 : 0.65 + 0.35 * Math.sin(t / 900 + p.ph);
+      ctx.fillStyle = p.warm ? `rgba(245,190,120,${p.a * tw})` : `rgba(200,215,235,${p.a * tw})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+    }
+  };
+  const loop = (t) => { draw(t); if (!reduced) requestAnimationFrame(loop); };
+  resize(); addEventListener("resize", resize); requestAnimationFrame(loop);
+  // the haze warms up through the winter-heavy middle of the page and cools down towards the end
+  const warm = () => {
+    const p = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    const k = 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, p * 1.15));   // 0 = cool, 1 = warm
+    atm.querySelector(".b1").style.opacity = atm.querySelector(".b3").style.opacity = (0.3 + 0.7 * k).toFixed(3);
+    atm.querySelector(".b2").style.opacity = (1 - 0.55 * k).toFixed(3);
+  };
+  addEventListener("scroll", warm, { passive: true }); warm();
+}
+atmosphere();
 
 loadAll().then((data) => {
   // each section on its own: an error in one must not blank the rest of the page
