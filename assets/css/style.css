@@ -75,6 +75,12 @@ p { margin: 0.6rem 0; }
 .sim .value { font-family: var(--font-head); font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .sim .value small { font-size: 0.9rem; color: var(--muted); font-weight: 500; margin-left: 6px; }
 .sim .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* fixed layout: the card keeps one size whatever value, label or preset is shown */
+@media (min-width: 761px) {
+  .sim { grid-template-columns: 300px 1fr; }
+  .sim .meta, .sim .presets { flex-wrap: nowrap; }
+  .sim .chip { white-space: nowrap; }
+}
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 0.84rem; font-weight: 600;
   background: var(--panel-strong); border: 1px solid var(--line); white-space: nowrap;
