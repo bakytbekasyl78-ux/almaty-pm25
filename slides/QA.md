@@ -61,3 +61,8 @@
     Yes: one notebook (`SDS311_Project_GroupName.ipynb`) runs top to bottom in about 30 s from the raw data, every
     number is written to results.json, and 67 automated tests check the pipeline, the model export and the deck.
     We used Claude (Anthropic) as a coding assistant; the analysis decisions and interpretation are ours.
+
+16. **You said the sensors disagree on the peak hour — what exactly?**
+    In the heating season the reference monitor (AirNow) peaks around 15:00, AirGradient around 20:00 and Clarity around
+    21:00 (about a 2-hour shift between networks in cross-correlation). It could be different time stamping or placement,
+    so we only claim the rhythm: cleanest around 06:00, worse from the afternoon into the evening.
