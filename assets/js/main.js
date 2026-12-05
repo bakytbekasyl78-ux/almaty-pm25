@@ -1,5 +1,5 @@
 // Almaty Air — static site. All numbers come from data/*.json, exported from the analysis notebook.
-import { predict } from "./model.js?v=20261205g";
+import { predict } from "./model.js?v=20261205h";
 
 const WHO = 15;
 // one colour scale everywhere (same breakpoints as the notebook/site: 15 WHO, 35, 55, 150)
@@ -19,7 +19,7 @@ const $ = (s) => document.querySelector(s);
 
 async function loadAll() {
   // cache "no-cache": always revalidate, so new code is never mixed with stale data
-  const names = ["results", "stations", "monthly", "calendar", "profiles", "shap", "predictions", "model", "months_ref", "weather_typical"];
+  const names = ["results", "stations", "monthly", "calendar", "profiles", "shap", "predictions", "months_ref", "weather_typical", "models_h", "local_factors", "doy_normal"];
   const out = {};
   await Promise.all(names.map(async (n) => { out[n] = await (await fetch(`data/${n}.json`, { cache: "no-cache" })).json(); }));
   return out;
@@ -472,65 +472,174 @@ function feelSection(data) {
 }
 
 /* ---------- 9. forecast in the browser ---------- */
+// Almaty date (UTC+5) of a UTC timestamp string from Open-Meteo, and date arithmetic on "YYYY-MM-DD"
+const almatyDate = (t) => new Date(new Date(t + "Z").getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+const shiftDate = (d, k) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10);
+const almatyToday = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+const isHeatingMonth = (m) => [10, 11, 12, 1, 2, 3].includes(m);
+const seasonOfDate = (d) => (isHeatingMonth(+d.slice(5, 7)) ? "heating" : "non-heating");
+const dayOfYear = (d) => Math.round((Date.parse(d) - Date.parse(d.slice(0, 4) + "-01-01")) / 864e5) + 1;
+const niceDate = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
 async function liveWeather() {
-  // Open-Meteo forecast (free, no key); times in UTC are grouped into Almaty dates (UTC+5)
+  // Open-Meteo forecast (free, no key) for today .. today+8; UTC hours are grouped into Almaty dates (UTC+5)
   const vars = ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "precipitation", "surface_pressure"];
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=43.238&longitude=76.945&hourly=${vars.join(",")}&timezone=GMT&wind_speed_unit=ms&past_days=1&forecast_days=3`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=43.238&longitude=76.945&hourly=${vars.join(",")}&timezone=GMT&wind_speed_unit=ms&past_days=1&forecast_days=10`;
   const r = await fetch(url); if (!r.ok) throw new Error("weather");
-  const j = (await r.json()).hourly, days = {};
+  const j = (await r.json()).hourly, acc = {};
   j.time.forEach((t, i) => {
-    const d = new Date(new Date(t + "Z").getTime() + 5 * 3600e3).toISOString().slice(0, 10);
-    const a = (days[d] ||= { n: 0, t: 0, rh: 0, ws: 0, s: 0, c: 0, p: 0, pr: 0 });
+    if (j.temperature_2m[i] == null) return;
+    const a = (acc[almatyDate(t)] ||= { n: 0, t: 0, rh: 0, ws: 0, s: 0, c: 0, p: 0, pr: 0 });
     const rad = (j.wind_direction_10m[i] * Math.PI) / 180;
     a.n++; a.t += j.temperature_2m[i]; a.rh += j.relative_humidity_2m[i]; a.ws += j.wind_speed_10m[i];
     a.s += Math.sin(rad); a.c += Math.cos(rad); a.p += j.precipitation[i]; a.pr += j.surface_pressure[i];
   });
-  const daily = (d) => { const a = days[d]; return a && a.n >= 20 ? { w_temp_c: a.t / a.n, w_rh: a.rh / a.n, w_wind_ms: a.ws / a.n, w_wind_sin: a.s / a.n, w_wind_cos: a.c / a.n, w_precip_mm: a.p, w_pressure_hpa: a.pr / a.n } : null; };
-  const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-  const tomorrow = new Date(Date.now() + 29 * 3600e3).toISOString().slice(0, 10);
-  const wt = daily(today), wn = daily(tomorrow);
-  if (!wt || !wn) throw new Error("incomplete");
-  return { today, tomorrow, wt, wn };
+  const days = {};
+  for (const [d, a] of Object.entries(acc)) if (a.n >= 20)
+    days[d] = { w_temp_c: a.t / a.n, w_rh: a.rh / a.n, w_wind_ms: a.ws / a.n, w_wind_sin: a.s / a.n, w_wind_cos: a.c / a.n, w_precip_mm: a.p, w_pressure_hpa: a.pr / a.n };
+  if (!days[almatyToday()]) throw new Error("incomplete");
+  return days;
 }
-// Almaty date (UTC+5) of a UTC timestamp string from Open-Meteo
-const almatyDate = (t) => new Date(new Date(t + "Z").getTime() + 5 * 3600e3).toISOString().slice(0, 10);
-const shiftDate = (d, k) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10);
 async function liveCams(scale) {
   // CAMS model estimate of PM2.5 (Open-Meteo air-quality API, free, no key), scaled per season to the
   // AirNow monitor with factors fitted on 2022-2024 (scripts/compare_cams.py)
   const url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=43.238&longitude=76.945&hourly=pm2_5&timezone=GMT&past_days=8&forecast_days=2";
   const r = await fetch(url); if (!r.ok) throw new Error("cams");
   const h = (await r.json()).hourly, days = {};
-  h.time.forEach((t, i) => { if (h.pm2_5[i] == null) return; const d = almatyDate(t); (days[d] ||= []).push(h.pm2_5[i]); });
-  const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+  h.time.forEach((t, i) => { if (h.pm2_5[i] == null) return; (days[almatyDate(t)] ||= []).push(h.pm2_5[i]); });
+  const today = almatyToday();
   const val = (d) => {
     const a = days[d]; if (!a || a.length < 20) return null;
-    const m = +d.slice(5, 7), k = [10, 11, 12, 1, 2, 3].includes(m) ? scale.heating : scale["non-heating"];
-    return k * a.reduce((x, y) => x + y, 0) / a.length;
+    return scale[seasonOfDate(d)] * a.reduce((x, y) => x + y, 0) / a.length;
   };
   const lag0 = val(today), lag1 = val(shiftDate(today, -1)), lag2 = val(shiftDate(today, -2));
   const week = [0, 1, 2, 3, 4, 5, 6].map((k) => val(shiftDate(today, -k))).filter((v) => v != null);
   if (lag0 == null || lag1 == null || lag2 == null || week.length < 3) throw new Error("cams incomplete");
   return { pm25_lag0: lag0, pm25_lag1: lag1, pm25_lag2: lag2, pm25_roll7: week.reduce((x, y) => x + y, 0) / week.length };
 }
+
 function forecastSection(data) {
-  const M = data.results.model, model = data.model, range = $("#fc-range");
-  const month = new Date().getMonth() + 1, heating = [10, 11, 12, 1, 2, 3].includes(month);
-  let weather = null, gauge, cams = null, useCams = false;
-  const typical = data.weather_typical[heating ? "heating" : "non-heating"];
-  function row(p) {
-    const wt = weather ? weather.wt : typical, wn = weather ? weather.wn : typical, r = {};
-    const lags = useCams ? cams : { pm25_lag0: p, pm25_lag1: p, pm25_lag2: p, pm25_roll7: p };
-    Object.assign(r, { ...lags, month_sin: Math.sin((2 * Math.PI * month) / 12), month_cos: Math.cos((2 * Math.PI * month) / 12), is_heating: heating ? 1 : 0 });
-    for (const [k, v] of Object.entries(wt)) r[k] = v;
-    for (const [k, v] of Object.entries(wn)) r["next_" + k] = v;
-    return r;
+  const M = data.results.model, H = data.results.horizons, C = data.results.cams;
+  const models = data.models_h, range = $("#fc-range"), today = almatyToday();
+  const REF = "8876", CENTRE = { lat: 43.238, lon: 76.945, label: "Almaty centre" };
+  let weather = null, cams = null, useCams = false, gauge = null;
+  let day = shiftDate(today, 1), place = { ...CENTRE };
+
+  /* --- place: local factor (inverse-distance weighted between stations) and the nearest station's hour profile --- */
+  const km = (a, b) => Math.hypot((a.lon - b.lon) * KM_LON, (a.lat - b.lat) * KM_LAT);
+  const st = Object.fromEntries(data.stations.map((s) => [s.id, s]));
+  function localFactor(p, season) {
+    let num = 0, den = 0, dmin = Infinity, near = null;
+    for (const f of data.local_factors) {
+      if (f.season !== season) continue;
+      const d = km(p, f);
+      if (d < dmin) { dmin = d; near = f; }
+      if (d > 8) continue;
+      const w = 1 / Math.max(d, 0.3) ** 2; num += w * f.f; den += w;
+    }
+    if (!den || dmin > 5) return { f: 1, dmin, near: null };   // far from sensors: a typical place
+    return { f: num / den, dmin, near };
   }
-  function update() {
-    const p = +range.value; $("#fc-today").textContent = p;
-    const y = Math.max(0, predict(model, row(p)));
-    gauge && gauge.setOption({ series: [{ data: [{ value: Math.round(y) }], detail: { color: colorOf(y) }, progress: { itemStyle: { color: colorOf(y), shadowBlur: 18, shadowColor: colorOf(y) } } }] });
+  function hourProfile(p, season) {
+    let best = null, dmin = Infinity;
+    for (const [sid, by] of Object.entries(data.profiles)) {
+      const prof = by[season], s = st[sid];
+      if (!prof || !s || prof.filter((v) => v != null).length < 20) continue;
+      const d = km(p, s); if (d < dmin) { dmin = d; best = sid; }
+    }
+    const sid = dmin <= 3 ? best : REF;
+    return { sid, prof: (data.profiles[sid] || {})[season] };
   }
+
+  /* --- the forecast for (day, place) --- */
+  function inputs() {
+    if (useCams && cams) return cams;
+    const p = +range.value; return { pm25_lag0: p, pm25_lag1: p, pm25_lag2: p, pm25_roll7: p };
+  }
+  function compute() {
+    const h = Math.round((Date.parse(day) - Date.parse(today)) / 864e5), season = seasonOfDate(day);
+    const typical = data.weather_typical;
+    const wToday = (weather && weather[today]) || typical[seasonOfDate(today)];
+    const wDay = (weather && weather[day]) || typical[season];
+    const loc = localFactor(place, season);
+    let ref, kind, err;
+    if (h >= 1 && h <= 7) {
+      const m = +today.slice(5, 7), r = { ...inputs(), month_sin: Math.sin((2 * Math.PI * m) / 12), month_cos: Math.cos((2 * Math.PI * m) / 12), is_heating: isHeatingMonth(m) ? 1 : 0 };
+      for (const [k, v] of Object.entries(wToday)) r[k] = v;
+      for (const [k, v] of Object.entries(wDay)) r["next_" + k] = v;
+      ref = Math.max(0, predict(models[h - 1], r));
+      kind = "forecast";
+      err = useCams && C ? C.forecast_mae_cams_inputs_by_horizon[h - 1] : H.mae_model[h - 1];
+    } else {
+      ref = data.doy_normal[Math.min(dayOfYear(day), 366) - 1];
+      kind = "normal";
+      err = H.mae_normal.reduce((a, b) => a + b, 0) / H.mae_normal.length;
+    }
+    return { h, season, ref, y: ref * loc.f, loc, kind, err, liveWeather: !!(weather && weather[day]), hours: hourProfile(place, season) };
+  }
+  function render() {
+    $("#fc-today").textContent = range.value;
+    const R = compute(), y = R.y, [, label, color] = band(y);
+    gauge && gauge.setOption({ series: [{ data: [{ value: Math.round(y), name: R.kind === "forecast" ? "µg/m³ forecast" : "µg/m³ normal level" }], detail: { color }, progress: { itemStyle: { color, shadowBlur: 18, shadowColor: color } } }] });
+    const where = place.label + (R.loc.near ? ` · local factor ×${R.loc.f.toFixed(2)}` : " · far from sensors, city-typical value");
+    let hoursHtml = "";
+    if (R.hours.prof) {
+      const valid = R.hours.prof.map((v, hh) => [hh, v]).filter((d) => d[1] != null);
+      const mean = valid.reduce((a, d) => a + d[1], 0) / valid.length;
+      const sorted = valid.map(([hh, v]) => [hh, (v / mean) * y]).sort((a, b) => a[1] - b[1]);
+      const fmtH = (hh) => `${String(hh).padStart(2, "0")}:00`;
+      hoursHtml = `<div class="hours-chips" style="margin-top:12px"><span class="chip" style="color:#34d399"><span class="dot"></span><span style="color:var(--text)">Best hours ${sorted.slice(0, 3).map((d) => d[0]).sort((a, b) => a - b).map(fmtH).join(", ")}</span></span>`
+        + `<span class="chip" style="color:#ef4444"><span class="dot"></span><span style="color:var(--text)">Avoid ${sorted.slice(-3).map((d) => d[0]).sort((a, b) => a - b).map(fmtH).join(", ")}</span></span></div>`
+        + `<p class="muted" style="font-size:.8rem;margin-top:6px">Hours follow the past ${R.season === "heating" ? "heating-season" : "warm-season"} pattern at ${st[R.hours.sid] ? st[R.hours.sid].name : "the reference monitor"}.</p>`;
+    }
+    const what = R.kind === "forecast"
+      ? `Forecast ${R.h} day${R.h > 1 ? "s" : ""} ahead${R.liveWeather ? " with the live weather forecast" : " with typical weather (live weather unavailable)"}. Typical error on 2025: ±${R.err.toFixed(1)} µg/m³.`
+      : `More than 7 days ahead nobody can forecast smog, so this is the <b>normal level</b> for this time of year (2020-2024), not a forecast. Typical deviation: ±${R.err.toFixed(1)} µg/m³.`;
+    $("#fc-result").innerHTML = `<div class="fc-head"><span class="chip" style="color:${color}"><span class="dot"></span><span style="color:var(--text)">${label}</span></span>`
+      + `<span class="chip">≈ ${(y / 22).toFixed(1)} cigarettes</span></div>`
+      + `<h3 style="margin:12px 0 4px">${niceDate(day)} · ${where}</h3><p class="muted" style="font-size:.86rem">${what}</p>${hoursHtml}`;
+    const w = weather && weather[day];
+    $("#fc-weather").textContent = w ? `Weather that day: ${w.w_temp_c.toFixed(1)} °C, wind ${w.w_wind_ms.toFixed(1)} m/s, precipitation ${w.w_precip_mm.toFixed(1)} mm.` : "";
+    document.querySelectorAll("#fc-days .btn").forEach((b) => b.classList.toggle("on", b.dataset.d === day));
+  }
+
+  /* --- day picker: the next 7 days as buttons, any later date in the calendar --- */
+  const daysBox = $("#fc-days");
+  daysBox.innerHTML = [1, 2, 3, 4, 5, 6, 7].map((k) => { const d = shiftDate(today, k); return `<button class="btn" data-d="${d}">${k === 1 ? "Tomorrow" : niceDate(d)}</button>`; }).join("");
+  daysBox.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) { day = b.dataset.d; $("#fc-date").value = ""; render(); } });
+  const dateIn = $("#fc-date");
+  dateIn.min = shiftDate(today, 1); dateIn.max = shiftDate(today, 365);
+  dateIn.addEventListener("change", () => { if (dateIn.value) { day = dateIn.value; render(); } });
+
+  /* --- place picker: click on the map or use the browser's location (it never leaves the browser) --- */
+  let marker = null, pmap = null;
+  function setPlace(p) {
+    place = p;
+    if (pmap) { if (!marker) marker = new maplibregl.Marker({ color: "#f5a524" }).setLngLat([p.lon, p.lat]).addTo(pmap); else marker.setLngLat([p.lon, p.lat]); }
+    render();
+  }
+  const nearName = (p) => { let best = null, d0 = Infinity; for (const s of data.stations) { const d = km(p, s); if (d < d0) { d0 = d; best = s; } } return d0 < 3 ? `near ${best.name}` : "your point"; };
+  whenVisible($("#fc-map"), () => {
+    if (!window.maplibregl) return;
+    pmap = new maplibregl.Map({ container: "fc-map", style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      center: [CENTRE.lon, CENTRE.lat], zoom: 10.3, attributionControl: { compact: true }, cooperativeGestures: true });
+    pmap.on("load", () => setPlace(place));
+    pmap.on("click", (e) => { const p = { lat: e.lngLat.lat, lon: e.lngLat.lng }; setPlace({ ...p, label: nearName(p) }); });
+  });
+  $("#fc-locate").addEventListener("click", () => {
+    const msg = $("#fc-loc-msg");
+    if (!navigator.geolocation) { msg.textContent = "Your browser does not share a location."; return; }
+    msg.textContent = "Asking the browser for your location...";
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const p = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      if (p.lon < BBOX.w || p.lon > BBOX.e || p.lat < BBOX.s || p.lat > BBOX.n) { msg.textContent = "You seem to be outside Almaty: click on the map instead."; return; }
+      msg.textContent = "Location used only inside your browser.";
+      setPlace({ ...p, label: "your location" });
+      pmap && pmap.flyTo({ center: [p.lon, p.lat], zoom: 12 });
+    }, () => { msg.textContent = "Location not available: click on the map instead."; }, { timeout: 10000 });
+  });
+
+  /* --- today's PM2.5: CAMS estimate by default, or your own value --- */
   whenVisible($("#chart-gauge"), () => {
     gauge = chart($("#chart-gauge"));
     gauge.setOption({ series: [{ type: "gauge", min: 0, max: 150, startAngle: 210, endAngle: -30, radius: "92%", center: ["50%", "58%"],
@@ -539,33 +648,33 @@ function forecastSection(data) {
       axisLabel: { color: "#6b7890", distance: 22, fontSize: 11 }, anchor: { show: false },
       title: { offsetCenter: [0, "34%"], color: "#9aa7bd", fontFamily: FONT, fontSize: 13 },
       detail: { valueAnimation: true, offsetCenter: [0, "-2%"], fontSize: 52, fontFamily: "Space Grotesk", fontWeight: 700, formatter: "{value}" },
-      data: [{ value: 0, name: "µg/m³ tomorrow" }] }] });
-    update();
+      data: [{ value: 0, name: "µg/m³ forecast" }] }] });
+    render();
   });
-  range.addEventListener("input", () => { if (useCams) setCams(false); update(); });
-  const camsBtn = $("#fc-auto"), C = data.results.cams;
+  const camsBtn = $("#fc-auto");
   function setCams(on) {
     useCams = on && !!cams; camsBtn.classList.toggle("on", useCams);
     camsBtn.textContent = useCams ? "✓ Using today's CAMS estimate" : "Use today's CAMS estimate";
     if (useCams) range.value = Math.round(cams.pm25_lag0);
     $("#fc-src").textContent = useCams ? "Today's PM2.5, CAMS estimate (scaled to the reference monitor)" : "Today's PM2.5, your choice (assumed similar over the past week)";
     $("#fc-cams").innerHTML = useCams
-      ? `Past days from CAMS: yesterday ${cams.pm25_lag1.toFixed(0)}, the day before ${cams.pm25_lag2.toFixed(0)}, 7-day mean ${cams.pm25_roll7.toFixed(0)} µg/m³. CAMS is a model, not a sensor: it misses about a third of the winter smog (${C.by_season.heating.cams_mean} vs ${C.by_season.heating.airnow_mean} µg/m³ on average), so it is scaled ×${C.scale.heating} in winter and ×${C.scale["non-heating"]} in summer. With these inputs the forecast error on 2025 grows from ${C.forecast_mae_real_inputs} to ${C.forecast_mae_cams_inputs} µg/m³.`
+      ? `Past days from CAMS: yesterday ${cams.pm25_lag1.toFixed(0)}, the day before ${cams.pm25_lag2.toFixed(0)}, 7-day mean ${cams.pm25_roll7.toFixed(0)} µg/m³. CAMS is a model, not a sensor: it misses about a third of the winter smog (${C.by_season.heating.cams_mean} vs ${C.by_season.heating.airnow_mean} µg/m³ on average), so it is scaled ×${C.scale.heating} in winter and ×${C.scale["non-heating"]} in summer.`
       : "";
-    update();
+    render();
   }
+  range.addEventListener("input", () => { if (useCams) setCams(false); render(); });
   camsBtn.addEventListener("click", () => setCams(true));
   (C ? liveCams(C.scale) : Promise.reject(new Error("no cams"))).then((v) => { cams = v; camsBtn.hidden = false; setCams(true); }).catch(() => { camsBtn.hidden = true; setCams(false); });
+  const banner = $("#fc-banner");
+  banner.textContent = "Loading the live weather forecast...";
   liveWeather().then((w) => {
     weather = w;
-    $("#fc-banner").textContent = `Live weather forecast loaded (Open-Meteo) for ${w.tomorrow}. Today's PM2.5 is a CAMS model estimate (no live sensor data on a static site); move the slider to try your own value.`;
-    $("#fc-weather").textContent = `Tomorrow in Almaty: ${w.wn.w_temp_c.toFixed(1)} °C, wind ${w.wn.w_wind_ms.toFixed(1)} m/s, precipitation ${w.wn.w_precip_mm.toFixed(1)} mm.`;
-    update();
+    banner.textContent = "Live weather forecast (Open-Meteo) and today's PM2.5 estimate (CAMS) are loaded automatically: just pick a day and a place.";
+    render();
   }).catch(() => {
-    $("#fc-banner").textContent = "Live weather is not available right now, so typical weather for the season is used. This is a scenario, not a live forecast.";
-    $("#fc-weather").textContent = "";
+    banner.textContent = "Live weather is not available right now, so typical weather for the season is used. This is a scenario, not a live forecast.";
   });
-  $("#fc-banner").textContent = "Loading the live weather forecast...";
+  render();
 
   const P = data.predictions;
   whenVisible($("#chart-replay"), () => {
@@ -575,9 +684,9 @@ function forecastSection(data) {
       xAxis: { type: "category", data: P.map((d) => d.date), ...axisStyle }, yAxis: { type: "value", ...axisStyle },
       dataZoom: [{ type: "inside", start: 0, end: 35 }, { type: "slider", start: 0, end: 35, height: 18, bottom: 8, borderColor: "transparent", backgroundColor: "rgba(255,255,255,.04)", fillerColor: "rgba(245,165,36,.2)", textStyle: { color: "#6b7890" } }],
       series: [
-        { name: "actual", type: "line", data: P.map((d) => d.actual), symbol: "none", lineStyle: { color: "#e9eef6", width: 1.6 } },
-        { name: "model", type: "line", data: P.map((d) => d.model), symbol: "none", lineStyle: { color: "#f5a524", width: 2 }, areaStyle: { color: "rgba(245,165,36,.08)" } },
-        { name: "tomorrow = today", type: "line", data: P.map((d) => d.persistence), symbol: "none", lineStyle: { color: "#6b7890", width: 1, type: "dashed" } },
+        { name: "actual", type: "line", data: P.map((d) => d.actual), symbol: "none", itemStyle: { color: "#e9eef6" }, lineStyle: { color: "#e9eef6", width: 1.6 } },
+        { name: "model", type: "line", data: P.map((d) => d.model), symbol: "none", itemStyle: { color: "#f5a524" }, lineStyle: { color: "#f5a524", width: 2 }, areaStyle: { color: "rgba(245,165,36,.08)" } },
+        { name: "tomorrow = today", type: "line", data: P.map((d) => d.persistence), symbol: "none", itemStyle: { color: "#6b7890" }, lineStyle: { color: "#6b7890", width: 1, type: "dashed" } },
       ],
     });
   });
@@ -594,7 +703,7 @@ function method(R) {
   $("#method-text").innerHTML = `
     <h3>Data</h3><p>${D.n_rows_raw.toLocaleString("en")} hourly PM2.5 readings from ${D.n_stations_raw} stations (OpenAQ, via the Kaggle dataset <i>fichka/almaty-air-quality-history</i>, MIT licence), ${D.period_start} to ${D.period_end}, converted from UTC to Almaty time. Weather: Open-Meteo.</p>
     <h3>Cleaning</h3><p>Removed: empty values (${C["1. missing"].toLocaleString("en")}), stuck sensors repeating one value for 12+ hours (${C["3. flatline"].toLocaleString("en")}), zero readings (${C["4. zero/negative"].toLocaleString("en")}) and values above 500 µg/m³ (${C["5. too high"].toLocaleString("en")}). ${D.n_rows_clean.toLocaleString("en")} readings remain. A station-day needs 18+ hours; the city average needs 3+ stations.</p>
-    <h3>Forecast model</h3><p>Gradient boosting (scikit-learn) for the AirNow reference monitor: trained on 2020-2024, tested once on ${M.n_test_days} days of 2025 (average error ${M.model_mae} µg/m³ vs ${M.baseline_mae} for "tomorrow = today"). The browser runs the exported trees; a test checks they predict exactly like scikit-learn.</p>
+    <h3>Forecast model</h3><p>Gradient boosting (scikit-learn) for the AirNow reference monitor: trained on 2020-2024, tested once on ${M.n_test_days} days of 2025 (average error ${M.model_mae} µg/m³ vs ${M.baseline_mae} for "tomorrow = today"). The browser runs the exported trees; a test checks they predict exactly like scikit-learn.</p><h3>Your day, your place</h3><p>One model per horizon of 1 to 7 days (same features plus the weather of the target day); 2025 error grows from ${R.horizons.mae_model[0]} to about ${Math.max(...R.horizons.mae_model)} µg/m³ and stays below persistence and the normal level at every horizon. Beyond 7 days the site shows the normal level for that day of the year. For a place, the forecast is multiplied by a local factor: each station compared with the median of its own network on the same day (removes the offset between networks), interpolated between stations. Inputs come from the Open-Meteo weather forecast and the CAMS PM2.5 estimate.</p>
     <h3>Limitations</h3><ul><li>Before April 2024 there is only one station; 2021-2022 have large gaps.</li><li>The sensor networks are not calibrated against each other and disagree on the exact hour of the daily peak.</li><li>The model was trained with archived weather; with a real forecast it is a little less accurate.</li><li>The site has no live sensor data: today's PM2.5 comes from the CAMS model (Open-Meteo), scaled to the reference monitor. With these inputs the 2025 forecast error is ${R.cams ? R.cams.forecast_mae_cams_inputs : "higher"} instead of ${M.model_mae} µg/m³.</li><li>Historical data only; not medical advice.</li></ul>
     <h3>Guidelines & sources</h3><p>WHO global air quality guidelines (2021): PM2.5 24-hour mean 15 µg/m³, annual mean 5 µg/m³. Cigarette rule: Berkeley Earth. Base map © OpenStreetMap contributors © CARTO.</p>
     <h3>Team & tools</h3><p>SDS 311 group. Code, notebook and data pipeline: <a href="https://github.com/bakytbekasyl78-ux/almaty-pm25" target="_blank" rel="noopener">GitHub</a>. Built with the help of Claude (Anthropic) as a coding assistant.</p>`;

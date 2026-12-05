@@ -194,3 +194,19 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 60px; color: var(--m
   .reveal { opacity: 1; transform: none; }
 }
 [hidden] { display: none !important; }
+
+/* forecast planner: day + place -> forecast */
+.planner-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; margin-top: 16px; }
+.step { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; font-size: 1.05rem; }
+.step span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .85rem;
+  background: rgba(245, 165, 36, .16); color: var(--accent, #f5a524); border: 1px solid rgba(245, 165, 36, .35); }
+.step small { font-weight: 400; font-size: .8rem; }
+.date-pick { display: flex; align-items: center; gap: 10px; font-size: .85rem; margin: 2px 0 22px; }
+.date-pick input { background: rgba(255, 255, 255, .05); color: var(--text); border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 12px; font: inherit; color-scheme: dark; min-height: 38px; }
+.fc-map { height: 300px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+.fc-head { display: flex; gap: 8px; flex-wrap: wrap; }
+.whatif { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.whatif summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+.whatif[open] summary { margin-bottom: 10px; }
+@media (max-width: 900px) { .planner-grid { grid-template-columns: 1fr; } }

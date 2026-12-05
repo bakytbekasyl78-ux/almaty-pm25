@@ -16,6 +16,15 @@
     },
     "days": 1047,
     "forecast_mae_cams_inputs": 7.8,
+    "forecast_mae_cams_inputs_by_horizon": [
+      7.8,
+      7.87,
+      8.19,
+      8.18,
+      8.14,
+      8.36,
+      7.97
+    ],
     "forecast_mae_real_inputs": 6.53,
     "period": "2022-09-23 .. 2025-11-13",
     "persistence_mae_real_inputs": 8.76,
@@ -69,6 +78,49 @@
     "share_days_above_who_daily_nonheating": 0.2021,
     "who_annual": 5.0,
     "who_daily": 15.0
+  },
+  "horizons": {
+    "local_factor_heating_p10_p90": [
+      0.65,
+      1.23
+    ],
+    "local_factor_stations_heating": 133,
+    "mae_model": [
+      6.53,
+      7.34,
+      7.94,
+      7.94,
+      7.97,
+      8.42,
+      7.69
+    ],
+    "mae_normal": [
+      9.95,
+      9.84,
+      9.87,
+      9.81,
+      9.67,
+      9.67,
+      9.65
+    ],
+    "mae_persistence": [
+      8.76,
+      11.17,
+      11.26,
+      11.41,
+      11.66,
+      11.67,
+      11.54
+    ],
+    "test_days": [
+      311,
+      309,
+      308,
+      307,
+      306,
+      305,
+      304
+    ]
   },
   "hours": {
     "best_hour": 6,
