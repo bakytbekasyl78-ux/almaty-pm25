@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest
+jupytext
+nbconvert
+nbformat
+segno
+opencv-python-headless
+python-pptx
+playwright
