@@ -242,7 +242,7 @@ function rgbOf(v) {
     if (v <= b) { const [a, ca] = SURF_STOPS[i - 1]; const k = (v - a) / (b - a || 1); return ca.map((c, j) => c + (cb[j] - c) * k); }
   }
 }
-const BBOX = { w: 76.72, e: 77.12, s: 43.14, n: 43.40 }; // Almaty city area
+const BBOX = { w: 76.50, e: 77.35, s: 43.03, n: 43.58 }; // wide enough that the surface always fades out before the edge
 const KM_LAT = 110.54, KM_LON = 111.32 * Math.cos((43.25 * Math.PI) / 180);
 // Inverse-distance weighting: the estimate at a point is a weighted mean of station values, weight 1/d².
 function idw(pts, lon, lat) {
@@ -254,7 +254,7 @@ function idw(pts, lon, lat) {
   }
   return { v: num / den, d: Math.sqrt(dmin) };
 }
-function surfaceImage(pts, W = 200, H = 160) {
+function surfaceImage(pts, W = 300, H = 260) {
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d"), img = ctx.createImageData(W, H);
   for (let y = 0; y < H; y++) {
@@ -263,7 +263,7 @@ function surfaceImage(pts, W = 200, H = 160) {
       const lon = BBOX.w + ((x + 0.5) / W) * (BBOX.e - BBOX.w);
       const { v, d } = idw(pts, lon, lat);
       // fade out far from any station: the estimate there is a guess
-      const a = d <= 2 ? 1 : d >= 6 ? 0 : 1 - (d - 2) / 4;
+      const t = Math.min(1, Math.max(0, (d - 1.5) / 3.5)), a = 1 - t * t * (3 - 2 * t); // smoothstep: solid within 1.5 km, gone at 5 km
       const c = rgbOf(v), i = (y * W + x) * 4;
       img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = Math.round(a * 255);
     }
@@ -361,7 +361,7 @@ function mapSection(data) {
         const { lng, lat } = e.lngLat;
         if (!pts.length || lng < BBOX.w || lng > BBOX.e || lat < BBOX.s || lat > BBOX.n) { probe.textContent = ""; return; }
         const { v, d } = idw(pts, lng, lat);
-        probe.innerHTML = d > 6 ? "Too far from any sensor to estimate"
+        probe.innerHTML = d > 5 ? "Too far from any sensor to estimate"
           : `<span style="color:${colorOf(v)}">●</span> Here ≈ <b>${v.toFixed(0)}</b> µg/m³ · ${band(v)[1]} · nearest sensor ${d.toFixed(1)} km`;
       });
       map.on("mouseout", () => (probe.textContent = ""));
