@@ -7,3 +7,4 @@ dist/
 .streamlit/secrets.toml
 .DS_Store
 .pytest_cache/
+notebooks/SDS311_Project_*.py

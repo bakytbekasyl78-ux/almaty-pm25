@@ -1,0 +1,98 @@
+{
+  "cleaning": {
+    "1. missing": 13990,
+    "2. duplicates": 0,
+    "3. flatline": 78843,
+    "4. zero/negative": 8294,
+    "5. too high": 2119
+  },
+  "data": {
+    "n_city_days": 559,
+    "n_reference_days": 1468,
+    "n_rows_clean": 441697,
+    "n_rows_raw": 544943,
+    "n_stations_raw": 146,
+    "n_stations_used": 145,
+    "period_end": "2026-01-08",
+    "period_start": "2020-04-09",
+    "reference_station": "8876"
+  },
+  "exceedance": {
+    "annual_mean_by_year": {
+      "2020": 30.5,
+      "2021": 43.9,
+      "2022": 38.7,
+      "2023": 24.7,
+      "2024": 24.4,
+      "2025": 25.6
+    },
+    "days_by_year": {
+      "2020": 224,
+      "2021": 138,
+      "2022": 147,
+      "2023": 297,
+      "2024": 347,
+      "2025": 315
+    },
+    "heating_mean": 46.5,
+    "nonheating_mean": 12.1,
+    "share_days_above_who_daily": 0.5341,
+    "share_days_above_who_daily_heating": 0.8827,
+    "share_days_above_who_daily_nonheating": 0.2021,
+    "who_annual": 5.0,
+    "who_daily": 15.0
+  },
+  "hours": {
+    "best_hour": 6,
+    "best_hour_mean": 18.2,
+    "weekday_max_mean": 30.0,
+    "weekday_min_mean": 28.3,
+    "worst_hour": 19,
+    "worst_hour_mean": 36.9
+  },
+  "stations": {
+    "best_station_mean": 24.5,
+    "best_station_name": "Nurly street",
+    "dec_jan_median": 75.0,
+    "n_stations_dec_jan_window": 101,
+    "n_stations_winter_window": 30,
+    "provider_median_hourly": {
+      "AirGradient": 54.8,
+      "AirNow": 15.0,
+      "Clarity": 14.1
+    },
+    "spread_ratio": 3.9,
+    "winter_window": "2025-01-01 to 2025-02-28",
+    "worst_station_mean": 94.6,
+    "worst_station_name": "Iliyski trakt"
+  },
+  "weather": {
+    "spearman_all_days": {
+      "Precipitation (mm/day)": -0.17,
+      "Relative humidity (%)": 0.37,
+      "Surface pressure (hPa)": 0.45,
+      "Temperature (°C)": -0.73,
+      "Wind from east (+) / west (-)": 0.39,
+      "Wind from north (+) / south (-)": 0.43,
+      "Wind speed (m/s)": -0.14
+    },
+    "spearman_heating": {
+      "Precipitation (mm/day)": -0.45,
+      "Relative humidity (%)": -0.07,
+      "Surface pressure (hPa)": 0.03,
+      "Temperature (°C)": -0.57,
+      "Wind from east (+) / west (-)": 0.13,
+      "Wind from north (+) / south (-)": 0.15,
+      "Wind speed (m/s)": 0.01
+    },
+    "spearman_nonheating": {
+      "Precipitation (mm/day)": -0.08,
+      "Relative humidity (%)": 0.02,
+      "Surface pressure (hPa)": 0.08,
+      "Temperature (°C)": -0.13,
+      "Wind from east (+) / west (-)": 0.02,
+      "Wind from north (+) / south (-)": 0.26,
+      "Wind speed (m/s)": -0.12
+    }
+  }
+}
