@@ -21,7 +21,7 @@
   #world { position: absolute; inset: 0; perspective: 1700px; perspective-origin: 50% 45%; }
   #cam { position: absolute; inset: 0; transform-style: preserve-3d; }
   .pane { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; border-radius: 20px; overflow: hidden; opacity: 0;
-    box-shadow: 0 40px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); background: #070c17; will-change: transform, opacity, filter; }
+    box-shadow: 0 40px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); background: #070c17; }
   .pane img { display: block; width: 100%; height: auto; }
   .pane .over { position: absolute; left: 0; width: 100%; }
   .pane.browser { padding-top: 38px; background: #0d1526; }
@@ -48,7 +48,7 @@
   #cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; opacity: 0; filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
   #ripple { position: absolute; left: 0; top: 0; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; border: 3px solid #f5a524; opacity: 0; }
   #vignette { background: radial-gradient(120% 90% at 50% 50%, transparent 58%, rgba(0,0,0,.5) 100%); }
-  #grain { opacity: .06; mix-blend-mode: overlay; }
+  #grain { opacity: .045; mix-blend-mode: overlay; }
   #fade { background: #000; opacity: 0; }
 </style>
 </head>
@@ -73,6 +73,7 @@
   <canvas id="dustFront" width="1920" height="1080"></canvas>
   <div id="scrim" class="layer" style="background:linear-gradient(90deg, rgba(6,10,19,.92) 0%, rgba(6,10,19,.75) 30%, transparent 52%);opacity:0"></div>
   <div id="texts" class="layer"></div>
+  <div id="ticker" class="glass" style="position:absolute;left:0;top:0;opacity:0;font:700 46px/1 'Space Grotesk';letter-spacing:-.02em;padding:20px 28px;border-radius:20px;background:rgba(8,13,24,.78);border:1px solid rgba(255,255,255,.12)"><span id="tickM"></span><div style="height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.12)"><i id="tickBar" style="display:block;height:100%;width:0;border-radius:2px;background:#f5a524"></i></div></div>
   <div id="ripple"></div>
   <svg id="cursor" viewBox="0 0 34 34"><path d="M5 3 L5 27 L11.5 21 L16 31 L20.5 29 L16 19.5 L25 19.5 Z" fill="#fff" stroke="#0b1322" stroke-width="1.8" stroke-linejoin="round"/></svg>
   <div id="vignette" class="layer"></div>
@@ -88,7 +89,7 @@ const k01 = (t, a, b) => clamp((t - a) / (b - a));
 const eio = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const eout = (x) => 1 - Math.pow(1 - x, 4);
 const ein = (x) => x * x * x;
-const META = window.META, CAP = "../capture/", DUR = 96;
+const META = window.META, CAP = "../capture/", DUR = 104;
 
 /* ===== panes ===== */
 function pane(id, s) {
@@ -168,8 +169,8 @@ function drawGrain(t) {
 function hazeAt(t) {
   if (t < 10) return .05;
   if (t < 13.4) return lerp(.05, 1, eio(k01(t, 10, 13.4)));
-  if (t < 80.5) return lerp(1, .8, k01(t, 18, 32));
-  return lerp(.8, 0, eio(k01(t, 80.5, 86.5)));
+  if (t < 88.5) return lerp(1, .8, k01(t, 18, 32));
+  return lerp(.8, 0, eio(k01(t, 88.5, 94.5)));
 }
 
 /* ===== cursor: hotspot = arrow tip; eases between keys on a small arc; drags follow the control ===== */
@@ -249,19 +250,19 @@ function renderAt(t) {
   let keys = [];
   $("#scrim").style.opacity = 0;
 
-  /* ---- 1 (0-8) clean mountains, full frame · 2 (8-17.6) pull back into the browser, drag the slider · 10 (80.5-88) they return ---- */
-  if (t < 18.4 || (t > 80 && t < 89.5)) {
-    const end = t > 80;
-    const t0 = end ? 80.5 : 0;
+  /* ---- 1 (0-8) clean mountains, full frame · 2 (8-17.6) pull back into the browser, drag the slider · 10 (88.5-96) they return ---- */
+  if (t < 18.4 || (t > 88 && t < 97.5)) {
+    const end = t > 88;
+    const t0 = end ? 88.5 : 0;
     src("#iMtn", fr(MTN, t0, t));
     if (!end) src("#iHero", fr(HERO, 8, t));
     const full = 1920 / 1500;                              // pane scale that fills the frame (chrome above the edge)
     const pull = end ? 0 : eio(k01(t, 8, 9.8));
-    const drift = end ? eio(k01(t, 80.5, 88)) : eio(k01(t, 0, 8));
+    const drift = end ? eio(k01(t, 88.5, 96)) : eio(k01(t, 0, 8));
     const s = lerp(full * lerp(1.07, 1.0, drift), .9, pull);
     const x = lerp(960, 1060, pull), y = lerp(540 - 24 * full, 615, pull);
-    const out = end ? eio(k01(t, 87.6, 88.8)) : eio(k01(t, 17.2, 18.4));
-    const fadeIn = end ? eout(k01(t, 80.3, 82.3)) : 1;
+    const out = end ? eio(k01(t, 95.6, 96.8)) : eio(k01(t, 17.2, 18.4));
+    const fadeIn = end ? eout(k01(t, 88.3, 90.3)) : 1;
     pane("#pHero", { x: x - (end ? 0 : out * 900), y, s: s * (1 - out * .12), ry: end ? 0 : -out * 22, z: -out * 300, op: fadeIn * (1 - out * (end ? .7 : .95)), blur: out * 6 + (end ? (1 - fadeIn) * 10 : 0) });
     $("#iMtn").style.opacity = end ? 1 : 1 - eio(k01(t, 8.2, 9.4));
     $("#pHero").style.borderRadius = `${lerp(0, 20, pull)}px`;
@@ -284,15 +285,15 @@ function renderAt(t) {
   words("t2a2", t, 100, 112, 9.0, 13.0);
   words("t2b", t, 100, 860, 13.6, 17.4, { step: .06 });
   words("t2c", t, 132, 966, 14.0, 17.4);
-  words("t10a", t, 960, 420, 82.6, 87.6, { align: "center", step: .32 });
+  words("t10a", t, 960, 420, 90.6, 95.6, { align: "center", step: .32 });
 
-  /* ---- 3 (17.6-25) when: two KPI cards in front, the year chart behind, the calendar far back ---- */
-  if (t > 17.2 && t < 25.8) {
-    const k = eio(k01(t, 17.4, 25)), enter = eout(k01(t, 18.1, 19.4)), exit = eio(k01(t, 24.4, 25.6));
-    src("#iKpis", CAP + META.kpis); src("#iYear", CAP + META.year); src("#iCal", CAP + META.calendar);
-    pane("#pYear", { x: lerp(1200, 1060, k) + exit * 200, y: 660, z: lerp(-500, -100, k) - exit * 300, ry: lerp(-24, -6, k), s: .9, op: enter * (1 - exit), blur: lerp(3, 0, eout(k01(t, 20.6, 22))) + exit * 4 });
-    pane("#pKpis", { x: lerp(560, 600, k), y: lerp(560, 540, k), z: lerp(260, 120, k), ry: lerp(16, 8, k), s: .9, op: enter * (1 - eio(k01(t, 20.8, 21.8))), blur: eio(k01(t, 20.8, 21.8)) * 6 });
-    pane("#pCal", { x: 1460, y: 800, z: -1300 + exit * 700, ry: -30 + exit * 20, s: .9, op: .45 * enter + exit * .55, blur: 7 - exit * 5 });
+  /* ---- 3 (17.6-25) when: the two KPI cards alone, then the year chart replaces them ---- */
+  if (t > 17.6 && t < 25.8) {
+    src("#iKpis", CAP + META.kpis); src("#iYear", CAP + META.year);
+    const kin = eout(k01(t, 18.0, 19.2)), kout = eio(k01(t, 20.9, 21.8));
+    pane("#pKpis", { x: lerp(900, 760, kin) - kout * 1100, y: 620, z: lerp(-400, 0, kin), ry: lerp(14, 0, kin) - kout * 18, s: 1.25, op: kin * (1 - kout), blur: (1 - kin) * 8 + kout * 6 });
+    const yin = eout(k01(t, 21.2, 22.5)), yout = eio(k01(t, 24.4, 25.6));
+    pane("#pYear", { x: lerp(1700, 1150, yin) + yout * 200, y: 650, z: lerp(-500, 0, yin) - yout * 300, ry: lerp(-18, -3, yin), s: .92, op: yin * (1 - yout), blur: (1 - yin) * 8 + yout * 5 });
   }
   words("t3k", t, 100, 110, 17.9, 24.6);
   words("t3a", t, 100, 150, 17.9, 21.4);
@@ -308,111 +309,120 @@ function renderAt(t) {
   words("t4a", t, 100, 110, 25.6, 31.0, { step: .1 });
   words("t4b", t, 100, 200, 26.0, 31.0);
 
-  /* ---- 5 (32-44.6) where: July → October → January, then 3D columns ---- */
-  if (t > 31.5 && t < 45.4) {
-    const [mJul, mOct, mJan] = META.map_months.map((m) => CAP + m.img);
-    src("#iMap", t < 35.2 ? mJul : mOct); src("#iMapB", t < 35.2 ? mOct : mJan); src("#iMap3", fr(M3, 42.05, t));
-    $("#iMapB").style.opacity = t < 35.2 ? eio(k01(t, 34.4, 35.2)) : eio(k01(t, 36.6, 37.4));
-    $("#iMap3").style.opacity = eio(k01(t, 42.1, 42.75));   // dissolve over the site's empty first frame
-    const enter = eout(k01(t, 31.6, 32.7)), exit = eio(k01(t, 44.3, 45.3)), settle = eio(k01(t, 32, 40));
-    const tilt = eio(k01(t, 42.05, 43.9));
-    pane("#pMap", { x: lerp(2200, 1110, enter) - exit * 1500, y: 610, z: lerp(-300, -60, settle), rx: tilt * 6, ry: lerp(-14, 0, settle) - exit * 30, s: .86, op: 1 - exit, blur: (1 - enter) * 14 + exit * 10 });
-    if (t > 40.4 && t < 43.2) {
+  /* ---- 5 (32-49.4) where: every month flies by, the remark, then 3D columns with a slow orbit ---- */
+  $("#ticker").style.opacity = 0;
+  if (t > 31.5 && t < 50) {
+    const ALL = META.map_all, n = ALL.length;
+    const mi = Math.min(n - 1, Math.floor(lerp(0, n, k01(t, 32.8, 36.6))));
+    src("#iMap", CAP + ALL[mi].img); src("#iMap3", fr(M3, 44.05, t));
+    $("#iMapB").style.opacity = 0;
+    $("#iMap3").style.opacity = eio(k01(t, 44.1, 44.75));   // dissolve over the site's empty first frame
+    const enter = eout(k01(t, 31.6, 32.7)), exit = eio(k01(t, 48.7, 49.6)), settle = eio(k01(t, 32, 40));
+    const orbit = eio(k01(t, 44.05, 49));
+    pane("#pMap", { x: lerp(2200, 1110, enter) - exit * 1500, y: 610, z: lerp(-300, -60, settle) + orbit * 60, rx: orbit * 9, ry: lerp(-14, 0, settle) + (t > 44.05 ? lerp(-6, 6, orbit) * Math.min(1, orbit * 4) : 0) - exit * 30, s: .86, op: 1 - exit, blur: (1 - enter) * 14 + exit * 10 });
+    // month ticker during the scroll
+    const tk = eout(k01(t, 32.6, 33.0)) * (1 - eio(k01(t, 36.9, 37.5)));
+    if (tk > 0) {
+      $("#tickM").textContent = ALL[mi].label;
+      $("#tickBar").style.width = `${((mi + 1) / n) * 100}%`;
+      const tkr = $("#ticker"); tkr.style.opacity = tk; tkr.style.transform = `translate(${1800 - tkr.offsetWidth}px, 120px)`;
+    }
+    if (t > 42.6 && t < 45.2) {
       const b = META.map_btn3d, p = onPane("#pMap", META.map_clip.w, b.x + b.w / 2, b.y + b.h / 2 + 4, 38);
-      keys = [{ t: 40.6, x: p.x - 300, y: p.y + 320 }, { t: 41.85, x: p.x, y: p.y }, { t: 42.05, x: p.x, y: p.y, click: true }, { t: 42.7, x: p.x + 60, y: p.y + 90 }];
+      keys = [{ t: 42.6, x: p.x - 300, y: p.y + 320 }, { t: 43.85, x: p.x, y: p.y }, { t: 44.05, x: p.x, y: p.y, click: true }, { t: 44.7, x: p.x + 60, y: p.y + 90 }];
     }
   }
-  words("t5k", t, 100, 110, 32.05, 44.2);
-  words("t5a", t, 100, 150, 32.4, 37.0);
-  words("t5a2", t, 100, 222, 34.8, 37.0);
-  words("t5b", t, 100, 920, 37.2, 41.8, { step: .05 });
-  words("t5c", t, 100, 920, 42.4, 44.4, { step: .06 });
+  words("t5k", t, 100, 110, 32.05, 48.6);
+  words("t5a", t, 100, 150, 36.8, 40.8);
+  words("t5a2", t, 100, 222, 37.3, 40.8);
+  words("t5b", t, 100, 920, 40.9, 44.0, { step: .05 });
+  words("t5c", t, 100, 920, 45.0, 48.6, { step: .06 });
 
-  /* ---- 6 (44.4-50.4) best hours: the chips light up ---- */
-  if (t > 44.2 && t < 51) {
+  /* ---- 6 (49.4-55.6) best hours: the chips light up ---- */
+  if (t > 49.2 && t < 56.2) {
     src("#iHours", CAP + META.hours);
-    const enter = eout(k01(t, 44.3, 45.4)), exit = eio(k01(t, 49.9, 50.9));
-    pane("#pHours", { x: lerp(1260, 1180, eio(k01(t, 44.4, 50.4))), y: 620, z: lerp(-500, -60, enter) + exit * 400, ry: lerp(-16, -6, enter), s: .82, op: enter * (1 - exit), blur: (1 - enter) * 10 + exit * 12 });
+    const enter = eout(k01(t, 49.5, 50.6)), exit = eio(k01(t, 55.1, 56.1));
+    pane("#pHours", { x: lerp(1260, 1180, eio(k01(t, 49.6, 55.6))), y: 620, z: lerp(-500, -40, enter) + exit * 400, ry: lerp(-16, -5, enter), s: .82, op: enter * (1 - exit), blur: (1 - enter) * 10 + exit * 12 });
     const c = META.hours_chips;
-    hl("#hlHours", META.hours_clip.w, c.x - 8, c.y - 8, c.w + 16, c.h + 16, eout(k01(t, 46.2, 46.8)) * (1 - exit));
+    hl("#hlHours", META.hours_clip.w, c.x - 8, c.y - 8, c.w + 16, c.h + 16, eout(k01(t, 51.4, 52.0)) * (1 - exit));
   }
-  words("t6k", t, 100, 110, 44.6, 50.0);
-  words("t6a", t, 100, 150, 44.8, 50.0);
-  words("t6a2", t, 100, 222, 45.2, 50.0);
-  words("t6b", t, 100, 312, 46.2, 50.0);
+  words("t6k", t, 100, 110, 49.8, 55.2);
+  words("t6a", t, 100, 150, 50.0, 55.2);
+  words("t6a2", t, 100, 222, 50.4, 55.2);
+  words("t6b", t, 100, 312, 51.4, 55.2);
 
-  /* ---- 7 (50.4-58) why: three statements, each lights its bar in the SHAP chart ---- */
-  if (t > 50.2 && t < 58.6) {
+  /* ---- 7 (55.6-63.4) why: three statements on the beats, each lights its SHAP bar ---- */
+  if (t > 55.4 && t < 64) {
     src("#iWhy", CAP + META.why);
-    const enter = eout(k01(t, 50.3, 51.4)), exit = eio(k01(t, 57.6, 58.6));
-    pane("#pWhy", { x: lerp(1300, 1250, eio(k01(t, 50.4, 58))), y: 580, z: lerp(-500, -120, enter), ry: lerp(-18, -10, enter), s: .8, op: enter * (1 - exit), blur: (1 - enter) * 10 + exit * 10 });
-    const want = [["PM2.5 today", 50.9], ["Temperature today", 52.9], ["Precipitation tomorrow", 54.9]];
+    const enter = eout(k01(t, 55.6, 56.6)), exit = eio(k01(t, 62.8, 63.8));
+    pane("#pWhy", { x: lerp(1300, 1250, eio(k01(t, 55.6, 63.4))), y: 580, z: lerp(-500, -80, enter), ry: lerp(-18, -8, enter), s: .8, op: enter * (1 - exit), blur: (1 - enter) * 10 + exit * 10 });
+    const want = [["PM2.5 today", 56.05], ["Temperature today", 58.05], ["Precipitation tomorrow", 60.05]];
     want.forEach(([lab, at], i) => {
       const b = META.why_bars.find((x) => x.label === lab) || META.why_bars[i];
       hl(`#hl${i}`, META.why_clip.w, b.x0 + 2, b.y - 15, (b.x1 - b.x0) * .97, 30, eout(k01(t, at, at + .4)) * (1 - exit));
     });
   }
-  words("t7k", t, 100, 150, 50.6, 57.6);
-  words("t7a", t, 100, 190, 50.8, 57.6, { step: .12 });
-  words("t7b", t, 100, 270, 52.8, 57.6, { step: .12 });
-  words("t7c", t, 100, 350, 54.8, 57.6, { step: .1 });
-  words("t7c2", t, 100, 420, 55.1, 57.6, { step: .1 });
+  words("t7k", t, 100, 150, 55.8, 62.9);
+  words("t7a", t, 100, 190, 56.0, 62.9, { step: .12 });
+  words("t7b", t, 100, 270, 58.0, 62.9, { step: .12 });
+  words("t7c", t, 100, 350, 60.0, 62.9, { step: .1 });
+  words("t7c2", t, 100, 420, 60.3, 62.9, { step: .1 });
 
-  /* ---- 8 (58-64.4) feel it: the cigarette slider dragged to the winter average ---- */
-  if (t > 57.8 && t < 65) {
-    const kk = k01(t, 58.8, 61.2);
+  /* ---- 8 (63.4-69.8) feel it: the cigarette slider dragged to the winter average ---- */
+  if (t > 63.2 && t < 70.4) {
+    const kk = k01(t, 64.2, 66.6);
     src("#iFeel", FEEL[Math.round((FEEL.length - 1) * kk)]);
-    const enter = eout(k01(t, 58, 59)), exit = eio(k01(t, 63.9, 64.9));
-    pane("#pFeel", { x: 960, y: lerp(650, 620, eio(k01(t, 58, 64))), z: lerp(-500, 0, enter) + exit * 500, ry: lerp(10, 0, enter), s: .9, op: enter * (1 - exit), blur: (1 - enter) * 8 + exit * 14 });
-    if (t > 58.2 && t < 62) {
+    const enter = eout(k01(t, 63.4, 64.4)), exit = eio(k01(t, 69.3, 70.3));
+    pane("#pFeel", { x: 960, y: lerp(650, 620, eio(k01(t, 63.4, 69.4))), z: lerp(-500, 0, enter) + exit * 500, ry: lerp(10, 0, enter), s: .9, op: enter * (1 - exit), blur: (1 - enter) * 8 + exit * 14 });
+    if (t > 63.6 && t < 67.4) {
       const r = META.feel_range, cw = META.feel_clip.w, fx = (v) => r.x + 9 + (v - r.min) / (r.max - r.min) * (r.w - 18);
       const vNow = META.feel[Math.round((FEEL.length - 1) * kk)].v;
       const p0 = onPane("#pFeel", cw, fx(12.1), r.y + r.h / 2), p1 = onPane("#pFeel", cw, fx(46.5), r.y + r.h / 2), pv = onPane("#pFeel", cw, fx(vNow), r.y + r.h / 2);
-      keys = t < 58.8 ? [{ t: 58.2, x: p0.x + 200, y: p0.y + 150 }, { t: 58.65, x: p0.x, y: p0.y }, { t: 58.8, x: p0.x, y: p0.y, click: true }, { t: 61.2, x: p1.x, y: p1.y, drag: true }, { t: 61.7, x: p1.x + 50, y: p1.y + 70 }]
-        : t < 61.2 ? [{ t: 58.2, x: pv.x, y: pv.y }, { t: t, x: pv.x, y: pv.y }, { t: 61.2, x: p1.x, y: p1.y, drag: true }, { t: 61.7, x: p1.x + 50, y: p1.y + 70 }]
-        : [{ t: 58.2, x: p1.x, y: p1.y }, { t: 61.2, x: p1.x, y: p1.y }, { t: 61.7, x: p1.x + 50, y: p1.y + 70 }];
+      keys = t < 64.2 ? [{ t: 63.6, x: p0.x + 200, y: p0.y + 150 }, { t: 64.05, x: p0.x, y: p0.y }, { t: 64.2, x: p0.x, y: p0.y, click: true }, { t: 66.6, x: p1.x, y: p1.y, drag: true }, { t: 67.1, x: p1.x + 50, y: p1.y + 70 }]
+        : t < 66.6 ? [{ t: 63.6, x: pv.x, y: pv.y }, { t: t, x: pv.x, y: pv.y }, { t: 66.6, x: p1.x, y: p1.y, drag: true }, { t: 67.1, x: p1.x + 50, y: p1.y + 70 }]
+        : [{ t: 63.6, x: p1.x, y: p1.y }, { t: 66.6, x: p1.x, y: p1.y }, { t: 67.1, x: p1.x + 50, y: p1.y + 70 }];
     }
   }
-  words("t8a", t, 960, 150, 61.0, 64.4, { align: "center", step: .07 });
-  words("t8b", t, 960, 960, 61.4, 64.4, { align: "center" });
+  words("t8a", t, 960, 150, 66.4, 69.6, { align: "center", step: .07 });
+  words("t8b", t, 960, 960, 66.8, 69.6, { align: "center" });
 
-  /* ---- 9 (64-80.5) your day, your place: two clicks, then a close look at the answer ---- */
-  if (t > 63.8 && t < 82) {
+  /* ---- 9 (69.8-88.5) your day, your place: two clicks, then a close look at the answer ---- */
+  if (t > 69.6 && t < 90) {
     let img = CAP + META.fc_initial;
-    if (t >= 66.55) img = fr(FCD, 66.55, t);
-    if (t >= 70.05) img = fr(FCM, 70.05, t);
+    if (t >= 72.55) img = fr(FCD, 72.55, t);
+    if (t >= 76.05) img = fr(FCM, 76.05, t);
     src("#iFc", img);
-    const enter = eout(k01(t, 64, 65.2)), back = eio(k01(t, 80, 81.8));
+    const enter = eout(k01(t, 69.8, 71.0)), back = eio(k01(t, 86.8, 88.6));
     const r = META.fc_result, cw = META.fc_clip.w, k = 1400 / cw;
-    const zin = eio(k01(t, 71.0, 72.2)) * (1 - eio(k01(t, 75.0, 76.2)));
+    const zin = eio(k01(t, 77.0, 78.2)) * (1 - eio(k01(t, 81.6, 82.8)));
     const zs = lerp(.8, 1.35, zin);
     const rcx = (r.x + r.w / 2) * k - 700, rcy = 38 + (r.y + r.h / 2) * k - $("#pFc").offsetHeight / 2;
     const px = lerp(1270, 1180 - rcx * zs, zin), py = lerp(600, 560 - rcy * zs, zin);
     $("#scrim").style.opacity = zin.toFixed(3);
     pane("#pFc", { x: px, y: py, z: lerp(-700, 0, enter) - back * 900, ry: lerp(-18, 0, enter) + back * 12, s: zs, op: enter * (1 - back * .95), blur: (1 - enter) * 10 + back * 9 });
-    if (t > 65.4 && t < 71) {
+    if (t > 71.2 && t < 77) {
       const d = META.fc_day2, pd = onPane("#pFc", cw, d.x + d.w / 2, d.y + d.h / 2 + 3, 38);
       const mc = META.fc_mapclick, pm = onPane("#pFc", cw, mc.x, mc.y, 38);
-      keys = [{ t: 65.6, x: pd.x + 320, y: pd.y + 260 }, { t: 66.35, x: pd.x, y: pd.y }, { t: 66.55, x: pd.x, y: pd.y, click: true },
-              { t: 69.85, x: pm.x, y: pm.y }, { t: 70.05, x: pm.x, y: pm.y, click: true }, { t: 70.7, x: pm.x + 80, y: pm.y + 110 }];
+      keys = [{ t: 71.6, x: pd.x + 320, y: pd.y + 260 }, { t: 72.35, x: pd.x, y: pd.y }, { t: 72.55, x: pd.x, y: pd.y, click: true },
+              { t: 75.85, x: pm.x, y: pm.y }, { t: 76.05, x: pm.x, y: pm.y, click: true }, { t: 76.7, x: pm.x + 80, y: pm.y + 110 }];
     }
   }
-  words("t9k", t, 100, 110, 64.4, 70.8);
-  words("t9a", t, 100, 150, 65.2, 70.8);
-  words("t9b", t, 100, 222, 68.4, 70.8);
-  words("t9c", t, 100, 150, 71.3, 75.6, { step: .1 });
-  words("t9c2", t, 100, 222, 71.6, 75.6, { step: .1 });
-  words("t9d", t, 100, 920, 72.0, 75.6, { step: .05 });
-  words("t9e", t, 100, 920, 76.0, 80.2, { step: .05 });
-  words("t9f", t, 1820, 1010, 66.0, 80.2, { align: "right" });
+  words("t9k", t, 100, 110, 70.2, 76.6);
+  words("t9a", t, 100, 150, 71.0, 76.6);
+  words("t9b", t, 100, 222, 74.2, 76.6);
+  words("t9c", t, 100, 150, 77.3, 81.8, { step: .1 });
+  words("t9c2", t, 100, 222, 77.6, 81.8, { step: .1 });
+  words("t9d", t, 100, 920, 78.0, 81.8, { step: .05 });
+  words("t9e", t, 100, 920, 82.6, 87.4, { step: .05 });
+  words("t9f", t, 1820, 1010, 71.6, 87.4, { align: "right" });
 
-  /* ---- 11 (88-96) QR lands on the final hit ---- */
-  if (t > 87.7) {
+  /* ---- 11 (96-104) QR lands on the final hit ---- */
+  if (t > 95.7) {
     src("#iQr", "../../slides/assets/qr_card.png");
-    const land = eout(k01(t, 87.75, 88.6)), sway = Math.sin((t - 88) * .8) * (1 - k01(t, 88, 92));
+    const land = eout(k01(t, 95.75, 96.6)), sway = Math.sin((t - 96) * .8) * (1 - k01(t, 96, 100));
     pane("#pQr", { y: lerp(900, 510, land), z: lerp(-600, 0, land), rx: lerp(28, 0, land) + sway * 1.5, ry: sway * 2.5, s: .98, op: land, blur: (1 - land) * 10 });
   }
-  words("t11a", t, 960, 1018, 89.0, 95.6, { align: "center", step: .03 });
+  words("t11a", t, 960, 1018, 97.0, 103.6, { align: "center", step: .03 });
   cursor(t, keys);
   return Promise.all(loads.splice(0));
 }
@@ -421,7 +431,7 @@ window.renderAt = renderAt;
 // pre-load one image of every pane, so pane sizes (used for cursor and zoom geometry) are right from the first frame
 function preload() {
   const first = [["#iHero", HERO[0]], ["#iMtn", MTN[0]], ["#iKpis", CAP + META.kpis], ["#iYear", CAP + META.year], ["#iCal", CAP + META.calendar],
-    ["#iMap", CAP + META.map_months[0].img], ["#iMapB", CAP + META.map_months[1].img], ["#iMap3", M3[0]], ["#iHours", CAP + META.hours], ["#iWhy", CAP + META.why],
+    ["#iMap", CAP + META.map_all[0].img], ["#iMapB", CAP + META.map_all[1].img], ["#iMap3", M3[0]], ["#iHours", CAP + META.hours], ["#iWhy", CAP + META.why],
     ["#iFeel", FEEL[0]], ["#iFc", CAP + META.fc_initial], ["#iQr", "../../slides/assets/qr_card.png"]];
   first.forEach(([id, u]) => src(id, u));
   return Promise.all(loads.splice(0));

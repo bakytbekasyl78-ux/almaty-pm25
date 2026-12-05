@@ -5,7 +5,7 @@ advances the page's time (requestAnimationFrame, timers, performance.now) by exa
 canvas, the 3D map tilt and the forecast gauge come out as smooth 30 fps sequences. Section crops get a margin of
 air around them. Control positions are written to video/capture/meta.json for the video's cursor.
 
-Run: .venv/bin/python video/capture.py
+Run: .venv/bin/python video/capture.py            (add --sections to re-capture only the sections)
 """
 import datetime
 import json
@@ -124,7 +124,10 @@ def sections(b):
 
     # KPIs: only the first two cards (the forecast one belongs to the forecast scene)
     scroll_to(page, "#kpis", 200, 2600)
-    meta["kpis"] = shot(page, "kpis", padded(page, ["#kpis .kpi:nth-child(1)", "#kpis .kpi:nth-child(2)"]))
+    page.add_style_tag(content="#kpis .kpi:nth-child(n+3),.scroll-cue,.hero{visibility:hidden!important}")
+    page.wait_for_timeout(300)
+    meta["kpis"] = shot(page, "kpis", padded(page, ["#kpis .kpi:nth-child(1)", "#kpis .kpi:nth-child(2)"], 28))
+    page.add_style_tag(content="#kpis .kpi:nth-child(n+3),.scroll-cue,.hero{visibility:visible!important}")
     scroll_to(page, "#year")
     meta["year"] = shot(page, "year", padded(page, ["#year .wrap"]))
     scroll_to(page, "#calendar")
@@ -140,11 +143,18 @@ def sections(b):
         setv(page, "#map-month", i)
         page.wait_for_timeout(250)
         labels[page.inner_text("#map-label")] = i
+    meta["map_all"] = []
+    for i in range(n_months):                             # every month, for the fast scroll
+        setv(page, "#map-month", i)
+        page.wait_for_timeout(900)
+        meta["map_all"].append({"label": page.inner_text("#map-label"), "img": shot(page, f"mapall_{i:02d}", clip)})
     meta["map_months"] = []
     for lab in ["July 2024", "October 2024", "January 2025"]:
         setv(page, "#map-month", labels[lab])
         page.wait_for_timeout(1400)
         meta["map_months"].append({"label": lab, "img": shot(page, f"map_{lab.split()[0].lower()}", clip)})
+    setv(page, "#map-month", n_months - 1)                # the 3D towers on the last month: the scroll ends there
+    page.wait_for_timeout(1400)
     meta["map_btn3d"] = rel(box(page, "[data-mode=columns]"), clip)
     ck.pause()
     page.click("[data-mode=columns]")
@@ -219,13 +229,20 @@ def sections(b):
 
 
 def main():
+    import sys
+    only_sections = "--sections" in sys.argv
     OUT.mkdir(parents=True, exist_ok=True)
+    if only_sections:                                     # keep the hero/mountain frames and their metadata
+        old = json.loads((OUT / "meta.json").read_text())
+        meta.update({k: old[k] for k in ("mtn", "hero", "hero_range")})
     for f in OUT.glob("*.jpg"):
-        f.unlink()
+        if not (only_sections and (f.name.startswith("mtn_") or f.name.startswith("hero_"))):
+            f.unlink()
     with sync_playwright() as p:
         b = p.chromium.launch()
         sections(b)
-        hero(b)
+        if not only_sections:
+            hero(b)
         b.close()
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1))
     print(f"captured {len(list(OUT.glob('*.jpg')))} images -> {OUT}")

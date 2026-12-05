@@ -127,3 +127,12 @@ moves to 80.5 s and the final hit to 88 s. Every caption now stays at least ~3.5
 Technical changes: site captured under Playwright's virtual clock (exact 30 fps sequences: haze, 3D tilt, gauge),
 at device scale 2 with 40 px of air around every crop; the smog layer sits behind the panes; film grain against
 banding; pre-blurred dust sprites; parallel rendering; effects rotate two takes each.
+
+## Version 3 (after review): 104 s
+
+- Where: all 21 months (April 2024 → January 2026) fly by in 3.8 s with a month ticker; the remark "Summer is clean.
+  Winter is not." comes after the scroll; the 3D columns (January 2026, 103 stations) get 5 s with a slow orbit.
+- When: the two KPI cards alone and sharp (re-captured without the third card and the scroll cue), then the year
+  chart replaces them — no overlapping panes.
+- Sharpness: panes are no longer promoted to cached bitmaps (no blurry scaling), less blur at rest, 1080p draft.
+- Music: after 56 s the drum section (from 32 s) plays again, cut on a bar; break at 88.5 s, final hit at 96 s.

@@ -2,7 +2,7 @@
 
 Music and effects come from the HyperFrames media catalog (HeyGen music/sound library), resolved into
 video/hf/.media/audio with `hyperframes media-use resolve` (see video/AUDIO.md). The film is cut to the music:
-section changes at 8, 16, 32 (drums), 80.5 (break) and 88 s (final hit) carry the scene changes.
+section changes at 8, 16, 32 (drums), 56 (drums again), 88.5 (break) and 96 s (final hit) carry the scene changes.
 
 Each effect is placed so its measured peak lands one frame after the picture event (light before sound).
 Run: .venv/bin/python video/mix.py video/out/draft_v2_720p30.silent.mp4 video/out/draft_v2_720p30.mp4 --fps 30
@@ -13,8 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 A = ROOT / "hf" / ".media" / "audio"
-MUSIC = A / "bgm" / "bgm_002_ext.wav"      # catalog track, its drum section extended by 8 bars (40-56 s repeated, cut on a beat)
-DUR = 96.0
+MUSIC = A / "bgm" / "bgm_002_ext2.wav"     # catalog track; after 56 s its drum section (from 32 s) plays again, cut on a bar
+DUR = 104.0
 # name: (file, measured peak offset in s, gain, trim end or None) — two takes of each sound, rotated
 SFX = {
     "clickA": (A / "sfx" / "sfx_001.mp3", 0.105, 0.9, 0.17),   # first of a double click only
@@ -27,15 +27,15 @@ SFX = {
 # picture events (s) from stage/index.html: every effect has a cause on screen
 EVENTS = [
     ("clickA", 10.0), ("popA", 13.6),                      # grab the slider; the worst-day plate
-    ("whooshA", 17.3), ("popB", 21.4),                     # the browser leaves; "6.9x" plate
+    ("whooshA", 17.3), ("popB", 21.6),                     # the browser leaves; "6.9x" plate
     ("whooshB", 24.7), ("whooshA", 31.55),                 # calendar arrives; whip-pan into the map
-    ("popA", 37.2), ("clickB", 42.05),                     # stat plate; "3D columns"
-    ("whooshB", 44.3), ("popB", 46.2),                     # map leaves; the best-hours chips light up
-    ("whooshA", 50.3), ("popA", 50.9), ("popB", 52.9), ("popA", 54.9),   # why: each statement lights its bar
-    ("whooshB", 57.9), ("clickA", 58.8), ("popB", 61.0),   # feel it: enters, grab, 2.1 lands
-    ("whooshA", 64.0), ("clickB", 66.55), ("clickA", 70.05),   # forecast: enters, day, place
-    ("whooshB", 71.0), ("popA", 72.0), ("popB", 76.0),     # close-up; plates
-    ("whooshA", 80.2),                                     # the forecast recedes into the clearing air
+    ("popA", 40.9), ("clickB", 44.05),                     # stat plate; "3D columns"
+    ("whooshB", 48.8), ("popB", 51.4),                     # map leaves; the best-hours chips light up
+    ("popB", 58.05), ("popA", 60.05),                      # why: 2nd and 3rd bars (the 1st lands on the music's own hit at 56)
+    ("whooshB", 63.3), ("clickA", 64.2), ("popB", 66.4),   # feel it: enters, grab, 2.1 lands
+    ("whooshA", 69.8), ("clickB", 72.55), ("clickA", 76.05),   # forecast: enters, day, place
+    ("whooshB", 77.0), ("popA", 78.0), ("popB", 82.6),     # close-up; plates
+    ("whooshA", 86.6),                                     # the forecast recedes into the clearing air
 ]
 
 
