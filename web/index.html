@@ -11,10 +11,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="assets/css/style.css?v=20261205g" rel="stylesheet">
+  <link href="assets/css/style.css?v=20261205h" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
-  <script type="module" src="assets/js/main.js?v=20261205g"></script>
+  <script type="module" src="assets/js/main.js?v=20261205h"></script>
 </head>
 <body>
   <nav class="nav" aria-label="Sections">
@@ -182,25 +182,39 @@
     <section class="block" id="forecast">
       <div class="wrap">
         <div class="head reveal">
-          <span class="kicker">Tomorrow</span>
-          <h2>Our model, running in your browser</h2>
-          <p>A gradient-boosting model trained on 2020-2024 predicts tomorrow's average PM2.5 at the reference monitor. It runs right here, with the live weather forecast.</p>
+          <span class="kicker">Your day, your place</span>
+          <h2>Ask the model about your day</h2>
+          <p>Pick a day and a place in Almaty. The forecast models (one for each of the next 7 days, trained on 2020-2024) run right here in your browser with the live weather forecast and today's PM2.5 estimate; nothing to type in.</p>
         </div>
-        <div class="grid2">
-          <div class="card glow reveal">
-            <div class="banner" id="fc-banner"></div>
-            <label class="muted" for="fc-range"><span id="fc-src">Today's PM2.5, your choice (assumed similar over the past week)</span>: <b id="fc-today" style="color:var(--text)">46</b> µg/m³</label>
-            <input id="fc-range" type="range" min="3" max="200" value="46">
-            <button class="btn" id="fc-auto" hidden>Use today's CAMS estimate</button>
-            <p class="muted" id="fc-cams" style="font-size:.84rem;margin-top:10px"></p>
-            <div id="chart-gauge" class="chart" style="height:300px" role="img" aria-label="Forecast gauge"></div>
-            <p class="muted" id="fc-weather" style="font-size:.88rem"></p>
+        <div class="card glow reveal planner">
+          <div class="banner" id="fc-banner"></div>
+          <div class="planner-grid">
+            <div>
+              <h3 class="step"><span>1</span> Day</h3>
+              <div class="presets" id="fc-days"></div>
+              <label class="muted date-pick">or any later date <input type="date" id="fc-date"></label>
+              <h3 class="step"><span>2</span> Place <small class="muted">click on the map</small></h3>
+              <div id="fc-map" class="fc-map" role="application" aria-label="Map to choose a place"></div>
+              <div class="controls" style="margin-top:10px"><button class="btn" id="fc-locate">Use my location</button><span class="muted" id="fc-loc-msg" style="font-size:.84rem"></span></div>
+            </div>
+            <div>
+              <div id="chart-gauge" class="chart" style="height:270px" role="img" aria-label="Forecast gauge"></div>
+              <div id="fc-result" aria-live="polite"></div>
+              <p class="muted" id="fc-weather" style="font-size:.84rem"></p>
+              <details class="whatif">
+                <summary>Today's PM2.5 used by the model: <b id="fc-today">46</b> µg/m³</summary>
+                <label class="muted" for="fc-range" id="fc-src">Today's PM2.5, your choice (assumed similar over the past week)</label>
+                <input id="fc-range" type="range" min="3" max="200" value="46">
+                <button class="btn" id="fc-auto" hidden>Use today's CAMS estimate</button>
+                <p class="muted" id="fc-cams" style="font-size:.82rem;margin-top:10px"></p>
+              </details>
+            </div>
           </div>
-          <div class="card reveal d1">
-            <h3>How did it do on 2025, a year it never saw?</h3>
-            <div id="chart-replay" class="chart" style="height:330px" role="img" aria-label="Actual vs predicted PM2.5 in 2025"></div>
-            <div class="stat-row" id="fc-stats"></div>
-          </div>
+        </div>
+        <div class="card reveal" style="margin-top:22px">
+          <h3>How did the next-day model do on 2025, a year it never saw?</h3>
+          <div id="chart-replay" class="chart" style="height:330px" role="img" aria-label="Actual vs predicted PM2.5 in 2025"></div>
+          <div class="stat-row" id="fc-stats"></div>
         </div>
       </div>
     </section>

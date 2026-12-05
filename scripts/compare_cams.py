@@ -57,7 +57,18 @@ def main() -> None:
     cams = evaluate(y.loc[idx], model.predict(Xc.loc[idx, feats]))
     persist = evaluate(y.loc[idx], X.loc[idx, "pm25_lag0"])
 
+    # the same check for the 1..7-day models used by the "your day, your place" forecast on the website
+    by_h = []
+    for h in range(1, 8):
+        mh, fh = load_model(ROOT / "data" / "processed" / f"model_h{h}.joblib")
+        Xh, yh = make_features(ref, True, horizon=h)
+        Xch, _ = make_features(d2.assign(pm25=d2.cams_scaled), True, horizon=h)
+        ih = Xh.index.intersection(Xch.index)
+        ih = ih[ih > pd.Timestamp(VAL_END)]
+        by_h.append(round(evaluate(yh.loc[ih], mh.predict(Xch.loc[ih, fh]))["mae"], 2))
+
     out = {
+        "forecast_mae_cams_inputs_by_horizon": by_h,
         "period": f"{m.date.min():%Y-%m-%d} .. {m.date.max():%Y-%m-%d}",
         "days": int(len(m)),
         "spearman_all": round(float(spearmanr(m.pm25, m.cams)[0]), 2),

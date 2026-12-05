@@ -98,3 +98,20 @@ def test_latest_feature_row_has_no_target_requirement():
     row = latest_feature_row(df, next_day_weather=False)
     assert row.index[0] == pd.Timestamp("2025-01-20")  # the last day, although its target is unknown
     assert row["pm25_lag0"].iloc[0] == 10 + 19
+
+
+def test_horizon_target_and_weather_are_h_days_ahead():
+    df = daily_frame()
+    X, y = make_features(df, next_day_weather=True, horizon=3)
+    t = pd.Timestamp("2025-01-20")                       # index 19
+    assert y.loc[t] == 10 + 22                           # pm25 of 2025-01-23 (index 22)
+    assert X.loc[t, "pm25_lag0"] == 10 + 19
+    assert X.loc[t, "next_w_temp_c"] == pytest.approx(df.loc[22, "w_temp_c"])  # weather of the target day
+
+
+def test_horizon_one_is_the_default():
+    df = daily_frame()
+    X1, y1 = make_features(df, next_day_weather=True)
+    X2, y2 = make_features(df, next_day_weather=True, horizon=1)
+    pd.testing.assert_frame_equal(X1, X2)
+    pd.testing.assert_series_equal(y1, y2)

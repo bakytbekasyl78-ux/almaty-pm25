@@ -684,6 +684,91 @@ pd.DataFrame({
 }).to_parquet(PROCESSED / "test_predictions.parquet")
 
 # %% [markdown]
+# ### Further ahead: 1 to 7 days
+# For the website a user picks a **date** (up to a week ahead) instead of "tomorrow". We train one **direct** model
+# per horizon *h* = 1..7: features of day *t* (as above) plus the weather of the target day *t+h* (from a weather
+# forecast on the website), target = PM2.5 of day *t+h*. Same split, same tuning on 2024, test once on 2025.
+# Baselines: persistence ("the day in *h* days = today") and the **normal level** for that day of the year
+# (average of 2020-2024 within ±7 days). Beyond 7 days the website shows only the normal level, not a forecast.
+
+# %%
+# INLINE: local
+
+# %%
+fit_days = ref_daily[pd.to_datetime(ref_daily["date"]) <= pd.Timestamp(VAL_END)]
+normal = day_of_year_normal(fit_days)          # fitted on 2020-2024 only, so 2025 stays unseen
+horizon_rows = []
+for h in range(1, 8):
+    X, y = make_features(model_input, next_day_weather=True, horizon=h)
+    parts = temporal_split(X, y)
+    (X_tr, y_tr), (X_va, y_va), (X_te_h, y_te_h) = parts["train"], parts["val"], parts["test"]
+    best_h = tune_gbm(X_tr, y_tr, X_va, y_va)
+    model_h = fit_gbm(pd.concat([X_tr, X_va]), pd.concat([y_tr, y_va]), **best_h)
+    save_model(model_h, list(X.columns), PROCESSED / f"model_h{h}.joblib")
+    clim = normal.loc[(X_te_h.index + pd.Timedelta(days=h)).dayofyear].to_numpy()
+    horizon_rows.append({
+        "horizon (days)": h, "test days": len(X_te_h),
+        "model MAE": evaluate(y_te_h, model_h.predict(X_te_h))["mae"],
+        "persistence MAE": evaluate(y_te_h, X_te_h["pm25_lag0"])["mae"],
+        "normal-level MAE": evaluate(y_te_h, clim)["mae"],
+    })
+horizons = pd.DataFrame(horizon_rows).set_index("horizon (days)").round(2)
+horizons
+
+# %%
+fig, ax = plt.subplots(figsize=(7.5, 4))
+for col, color in [("model MAE", "tab:red"), ("persistence MAE", "tab:gray"), ("normal-level MAE", "tab:blue")]:
+    ax.plot(horizons.index, horizons[col], marker="o", color=color, label=col.replace(" MAE", ""))
+ax.set_xlabel("Days ahead")
+ax.set_ylabel("MAE on 2025 (µg/m³)")
+ax.set_title("Forecast error grows with the horizon")
+ax.legend()
+plt.tight_layout()
+plt.show()
+
+# %% [markdown]
+# **Reading.** The error grows with the horizon, as it should: smog persists for a few days, so the first days
+# profit from today's level, while a week ahead the model is close to the normal level for the season. The model stays
+# better than both baselines at every horizon, which is why the website offers a forecast up to 7 days and only the
+# normal level after that.
+
+# %% [markdown]
+# ### From the reference monitor to "my place"
+# The forecast is for the reference monitor. To give a value for any point of the city we compute a **local factor**
+# for every station and season: on each day, the station divided by the median of *its own network* that day (this
+# removes the offset between uncalibrated networks), then the median over days. The website interpolates these factors
+# between stations (inverse-distance weighting, as on the smog map) and multiplies the forecast by the factor.
+# Assumption: the reference monitor represents a typical place (Clarity sensors read on average about the same as it
+# in the heating season).
+
+# %%
+factors = local_factors(station_daily, stations)
+factors = factors.merge(stations[["station_id", "name", "lat", "lon", "provider"]], on="station_id")
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), sharex=True, sharey=True)
+for ax, season in zip(axes, ["heating", "non-heating"]):
+    f = factors[factors["season"] == season]
+    sc = ax.scatter(f["lon"], f["lat"], c=f["factor"], cmap="RdYlGn_r", vmin=0.5, vmax=1.5, s=28, edgecolor="k", lw=0.3)
+    ax.set_title(f"Local factor, {season} season ({len(f)} stations)")
+    ax.set_xlabel("Longitude")
+axes[0].set_ylabel("Latitude")
+fig.colorbar(sc, ax=axes, label="x typical place")
+plt.show()
+factors.groupby("season")["factor"].describe().round(2)
+
+# %%
+factors.to_parquet(PROCESSED / "local_factors.parquet")
+normal.to_frame().to_parquet(PROCESSED / "doy_normal.parquet")
+f_heat = factors[factors["season"] == "heating"]["factor"]
+update_results(RESULTS_PATH, "horizons", {
+    "mae_model": [round(v, 2) for v in horizons["model MAE"]],
+    "mae_persistence": [round(v, 2) for v in horizons["persistence MAE"]],
+    "mae_normal": [round(v, 2) for v in horizons["normal-level MAE"]],
+    "test_days": [int(v) for v in horizons["test days"]],
+    "local_factor_stations_heating": int(len(f_heat)),
+    "local_factor_heating_p10_p90": [round(float(f_heat.quantile(0.1)), 2), round(float(f_heat.quantile(0.9)), 2)],
+})
+
+# %% [markdown]
 # ## 12. Saving processed data and key numbers
 # Processed tables go to `data/processed/`. Key numbers go to `results.json`; later the website,
 # slides and video read their numbers only from this file.

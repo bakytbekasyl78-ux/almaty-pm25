@@ -29,9 +29,8 @@ def dump(name, obj):
     (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
 
 
-def export_model():
+def model_json(model, features, X_any):
     """Gradient boosting = init + learning_rate * sum(tree outputs). Trees go out as flat arrays."""
-    model, features = load_model(P / "model_B.joblib")
     trees = []
     for est in model.estimators_[:, 0]:
         t = est.tree_
@@ -40,13 +39,35 @@ def export_model():
             "feature": t.feature.tolist(), "threshold": [round(float(v), 8) for v in t.threshold],
             "value": [float(v) for v in t.value[:, 0, 0]],
         })
+    init = float(model.init_.predict(X_any.iloc[:1])[0]) if hasattr(model.init_, "predict") else 0.0
+    return {"features": features, "init": init, "learning_rate": float(model.learning_rate), "trees": trees}
+
+
+def export_model():
+    model, features = load_model(P / "model_B.joblib")
     ref = pd.read_parquet(P / "ref_daily.parquet")
     X, _ = make_features(ref[["date", "pm25"] + WEATHER_COLS], next_day_weather=True)
     X_te = temporal_split(X, X["pm25_lag0"])["test"][0][features]
-    init = float(model.init_.predict(X_te.iloc[:1])[0]) if hasattr(model.init_, "predict") else 0.0
-    dump("model.json", {"features": features, "init": init, "learning_rate": float(model.learning_rate), "trees": trees})
+    dump("model.json", model_json(model, features, X_te))
     sample = X_te.iloc[::15]
     dump("model_check.json", {"rows": sample.to_dict("records"), "expected": model.predict(sample).tolist()})
+    # 1..7-day models for "your day, your place", each with a few check rows
+    horizons, checks = [], []
+    for h in range(1, 8):
+        mh, fh = load_model(P / f"model_h{h}.joblib")
+        Xh, _ = make_features(ref[["date", "pm25"] + WEATHER_COLS], next_day_weather=True, horizon=h)
+        Xh_te = temporal_split(Xh, Xh["pm25_lag0"])["test"][0][fh]
+        horizons.append(model_json(mh, fh, Xh_te))
+        rows = Xh_te.iloc[::40]
+        checks.append({"rows": rows.to_dict("records"), "expected": mh.predict(rows).tolist()})
+    dump("models_h.json", horizons)
+    dump("models_h_check.json", checks)
+    # local factors per station and season, and the normal level for each day of the year (reference monitor)
+    f = pd.read_parquet(P / "local_factors.parquet")
+    dump("local_factors.json", [{"id": r.station_id, "lat": round(r.lat, 5), "lon": round(r.lon, 5),
+                                 "season": r.season, "f": round(float(r.factor), 3)} for r in f.itertuples()])
+    n = pd.read_parquet(P / "doy_normal.parquet")["normal"]
+    dump("doy_normal.json", [r1(n.get(k)) for k in range(1, 367)])
     # typical weather per season for the offline scenario forecast
     w = pd.read_parquet(P / "weather_daily.parquet")
     w["season"] = pd.to_datetime(w["date"]).dt.month.map(season_of)

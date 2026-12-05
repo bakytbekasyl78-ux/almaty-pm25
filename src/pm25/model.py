@@ -16,7 +16,7 @@ WEATHER_COLS = [
 ]
 
 
-def make_features(daily: pd.DataFrame, next_day_weather: bool, value_col: str = "pm25"):
+def make_features(daily: pd.DataFrame, next_day_weather: bool, value_col: str = "pm25", horizon: int = 1):
     """Build (X, y) for predicting the PM2.5 of day t+1 from information available on day t.
 
     `daily` has one row per date with `date`, `value_col` and the WEATHER_COLS. Lags are taken on a
@@ -25,6 +25,9 @@ def make_features(daily: pd.DataFrame, next_day_weather: bool, value_col: str = 
 
     next_day_weather=True adds the weather of day t+1 (columns `next_*`); on the website this comes
     from a weather forecast, in training it is the archived weather of that day.
+
+    horizon=h predicts day t+h instead of t+1 (a separate "direct" model per horizon); the `next_*` weather is
+    then the weather of the target day t+h.
     """
     d = daily.copy()
     d["date"] = pd.to_datetime(d["date"])
@@ -44,9 +47,9 @@ def make_features(daily: pd.DataFrame, next_day_weather: bool, value_col: str = 
     X["is_heating"] = full.index.month.isin(HEATING_MONTHS).astype(float)
     if next_day_weather:
         for c in WEATHER_COLS:
-            X["next_" + c] = full[c].shift(-1)           # tomorrow's weather
+            X["next_" + c] = full[c].shift(-horizon)     # weather of the target day
 
-    y = p.shift(-1)                                      # target: tomorrow's PM2.5
+    y = p.shift(-horizon)                                # target: PM2.5 of day t+horizon
     keep = X.notna().all(axis=1) & y.notna()
     return X[keep], y[keep]
 

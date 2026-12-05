@@ -77,3 +77,21 @@ def test_site_javascript_parses():
     for js in (ROOT / "web" / "assets" / "js").glob("*.js"):
         proc = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
         assert proc.returncode == 0, f"{js.name}: {proc.stderr[-500:]}"
+
+
+def test_horizon_models_exported_for_1_to_7_days():
+    models = json.loads((DATA / "models_h.json").read_text())
+    checks = json.loads((DATA / "models_h_check.json").read_text())
+    assert len(models) == 7
+    for m, c in zip(models, checks):
+        got = [predict_exported(m, r) for r in c["rows"]]
+        assert np.allclose(got, c["expected"], atol=1e-6)
+
+
+def test_local_factors_and_normal_exported():
+    f = json.loads((DATA / "local_factors.json").read_text())
+    assert {r["season"] for r in f} == {"heating", "non-heating"}
+    assert all(0 < r["f"] < 5 for r in f)
+    normal = json.loads((DATA / "doy_normal.json").read_text())
+    assert len(normal) == 366 and all(v is not None and v > 0 for v in normal)
+    assert normal[14] > normal[195]     # mid-January dirtier than mid-July
