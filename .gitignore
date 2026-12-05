@@ -13,3 +13,6 @@ notebooks/SDS311_Project_*.py
 video/capture/
 video/frames/
 video/out/*.wav
+slides/node_modules/
+slides/assets/site_video_1080p.mp4
+slides/build/

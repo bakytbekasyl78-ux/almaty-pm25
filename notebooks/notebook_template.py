@@ -456,8 +456,33 @@ print(f"AirGradient network, Dec-Jan: {len(ag)} stations, mean {ag['pm25'].min()
 # Limitations: low-cost sensors are not calibrated against each other, the two windows contain different
 # sensor networks and different weather, so absolute values must not be compared between the two maps.
 
+# %% [markdown]
+# ### North vs south
+# On both maps the southern stations, nearer the mountain foothills, look cleaner. We test it inside a single network
+# per window (Clarity in winter 2025, AirGradient in December 2025), so sensor calibration cannot cause it: Spearman
+# correlation of station mean with latitude, and the median of the southern vs the northern half of the stations.
+
+# %%
+north_south = {}
+for label, frame in [("winter_2025", winter), ("dec_jan_2026", dec_jan)]:
+    main_provider = frame["provider"].value_counts().idxmax()
+    f = frame[frame["provider"] == main_provider]
+    rho, p_value = spearmanr(f["lat"], f["pm25"])
+    south = f[f["lat"] < f["lat"].median()]["pm25"].median()
+    north = f[f["lat"] >= f["lat"].median()]["pm25"].median()
+    north_south[label] = {"provider": main_provider, "stations": int(len(f)), "spearman_lat": round(float(rho), 2),
+                          "p_value": float(f"{p_value:.2g}"), "south_median": round(float(south), 1), "north_median": round(float(north), 1)}
+pd.DataFrame(north_south).T
+
+# %% [markdown]
+# **Reading.** Within each network, the further north a station is, the dirtier its air (ρ ≈ 0.65-0.70): the southern
+# half of the stations has a clearly lower median than the northern half. A likely reason is that the south lies higher,
+# on the foothills, while the north is lower and closer to more heating and traffic; our data show the pattern, not
+# its cause.
+
 # %%
 update_results(RESULTS_PATH, "stations", {
+    "north_south": north_south,
     "n_stations_winter_window": int(len(winter)),
     "winter_window": "2025-01-01 to 2025-02-28",
     "worst_station_name": str(ranked.iloc[-1]["name"]), "worst_station_mean": round(float(ranked.iloc[-1]["pm25"]), 1),
