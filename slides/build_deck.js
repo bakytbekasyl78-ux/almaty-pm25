@@ -490,7 +490,7 @@ pres.addSection({ title: "Close" });
 }
 { // 24 the site video (the only place the website appears)
   const s = newSlide("Close", "BLACK");
-  s.addMedia({ type: "video", path: path.join(A, "site_video_1080p.mp4"), x: 0, y: 0, w: W, h: H, cover: "data:image/jpeg;base64," + fs.readFileSync(path.join(B, "video_poster.jpg")).toString("base64"), objectName: "site_video" });
+  s.addMedia({ type: "video", path: path.join(A, "site_video_1080p.mp4"), x: 0, y: 0, w: W, h: H, cover: "data:image/png;base64," + fs.readFileSync(path.join(B, "video_poster.png")).toString("base64"), objectName: "site_video" });
   notes(s, "(The video plays by itself — 1 minute 36 seconds. Stay silent.)");
 }
 { // 25 scan and follow along
